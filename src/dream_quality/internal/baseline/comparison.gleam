@@ -28,6 +28,8 @@ import gleam/list.{
 }
 import gleam/option.{type Option, unwrap}
 import gleam/order.{type Order}
+import gleam/pair
+import gleam/result
 import gleam/string.{compare, join, split, trim}
 
 /// A problem with the path of its file from the root of the package, and
@@ -107,8 +109,8 @@ pub fn compare_for_check(
   base base: CheckBase,
   ran ran: List(String),
 ) -> CheckComparison {
-  let now = create_counts(placed, lines) |> keep_rules(ran)
-  let before = get_base_counts(base, now:) |> keep_rules(ran)
+  let now = create_counts(placed, lines) |> omit_other_rules(ran)
+  let before = get_base_counts(base, now:) |> omit_other_rules(ran)
   let #(failing, passing) =
     partition(placed, is_new_problem(_, now:, before:, base:))
   let #(recorded, old) =
@@ -180,10 +182,10 @@ pub fn add_line(
   lines: Dict(String, List(BaselineLine)),
   entry: #(String, BaselineLine),
 ) -> Dict(String, List(BaselineLine)) {
-  upsert(lines, entry.0, prepend_line(_, entry.1))
+  upsert(lines, entry.0, add_first_line(_, entry.1))
 }
 
-pub fn prepend_line(
+fn add_first_line(
   lines: Option(List(BaselineLine)),
   line: BaselineLine,
 ) -> List(BaselineLine) {
@@ -193,7 +195,7 @@ pub fn prepend_line(
 pub fn get_entry_lines(
   entry: #(String, List(BaselineLine)),
 ) -> List(#(String, BaselineLine)) {
-  map(entry.1, pair_with(entry.0, _))
+  map(entry.1, pair.new(entry.0, _))
 }
 
 fn create_counts(
@@ -203,7 +205,7 @@ fn create_counts(
   Counts(problems: fold(placed, new(), add_placed), lines: count_lines(lines))
 }
 
-fn keep_rules(counts: Counts, ran: List(String)) -> Counts {
+fn omit_other_rules(counts: Counts, ran: List(String)) -> Counts {
   Counts(
     ..counts,
     lines: to_list(counts.lines)
@@ -398,14 +400,7 @@ fn is_covered(
 }
 
 fn get_count(counts: Dict(Key, Int), key: Key) -> Int {
-  get(counts, key) |> result_unwrap(0)
-}
-
-fn result_unwrap(value: Result(Int, Nil), default: Int) -> Int {
-  case value {
-    Ok(count) -> count
-    Error(Nil) -> default
-  }
+  get(counts, key) |> result.unwrap(0)
 }
 
 /// A problem of a place that the baseline has lines for says how many
@@ -477,10 +472,6 @@ fn get_short_code(code: String) -> String {
 
 fn is_word(part: String) -> Bool {
   part != ""
-}
-
-fn pair_with(path: String, line: BaselineLine) -> #(String, BaselineLine) {
-  #(path, line)
 }
 
 fn is_rule(entry: #(String, BaselineLine), rule: String) -> Bool {

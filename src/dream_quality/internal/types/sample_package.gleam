@@ -43,13 +43,13 @@ pub fn load_sample_types(
 ) -> Result(PublicTypes, TypesError) {
   let folder = get_temporary_folder()
   use packages <- try(load_packages_folder())
-  use Nil <- try(write_package(files, folder:, packages:))
+  use Nil <- try(save_package(files, folder:, packages:))
   let types = load_public_types(folder)
   let _deleted = delete(folder)
   types
 }
 
-fn write_package(
+fn save_package(
   files: List(SampleText),
   folder folder: String,
   packages packages: String,
@@ -57,10 +57,13 @@ fn write_package(
   use dependencies <- try(format_dependencies(files, packages))
   let manifest = get_own_manifest(files) <> "\n[dependencies]\n" <> dependencies
   [SampleText("gleam.toml", manifest), ..filter(files, is_not_manifest)]
-  |> try_each(write_file(_, folder))
+  |> try_each(save_sample_file(_, folder))
 }
 
-fn write_file(file: SampleText, folder: String) -> Result(Nil, TypesError) {
+fn save_sample_file(
+  file: SampleText,
+  folder: String,
+) -> Result(Nil, TypesError) {
   let path = folder <> "/" <> file.path
   {
     use _ <- try(create_directory_all(get_parent_folder(path)))
@@ -157,7 +160,7 @@ fn find_package(
     [package, ..rest] -> {
       let path = packages <> "/" <> package <> "/src/" <> module <> ".gleam"
       use found <- try(load_module_presence(path))
-      choose_package(found, package:, rest:, module:, packages:)
+      find_module_package(found, package:, rest:, module:, packages:)
     }
   }
 }
@@ -173,7 +176,7 @@ fn load_module_presence(path: String) -> Result(Bool, TypesError) {
   }
 }
 
-fn choose_package(
+fn find_module_package(
   found: Bool,
   package package: String,
   rest rest: List(String),
@@ -213,7 +216,7 @@ fn get_new_needs(
 ) -> Result(List(String), TypesError) {
   case contains(found, package) {
     True -> Ok([])
-    False -> read_needed_packages(package, packages)
+    False -> load_needed_packages(package, packages)
   }
 }
 
@@ -226,7 +229,7 @@ fn add_new(found: List(String), package: String) -> List(String) {
 
 /// The packages that the `gleam.toml` of a package names as dependencies.
 /// A file with no table of dependencies names none.
-fn read_needed_packages(
+fn load_needed_packages(
   package: String,
   packages: String,
 ) -> Result(List(String), TypesError) {

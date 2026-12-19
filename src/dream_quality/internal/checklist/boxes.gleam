@@ -27,12 +27,12 @@ type Reading {
 /// The boxes of the message, in their order.
 pub fn get_boxes(message: Message) -> List(Box) {
   [message.title, "", ..split(message.body, "\n")]
-  |> index_map(pair_line)
-  |> fold(Reading(in_code: False, boxes: []), read_line)
+  |> index_map(create_numbered_line)
+  |> fold(Reading(in_code: False, boxes: []), parse_line)
   |> get_read_boxes
 }
 
-fn pair_line(line: String, index: Int) -> #(String, Int) {
+fn create_numbered_line(line: String, index: Int) -> #(String, Int) {
   #(line, index + 1)
 }
 
@@ -40,11 +40,15 @@ fn get_read_boxes(reading: Reading) -> List(Box) {
   reverse(reading.boxes)
 }
 
-fn read_line(reading: Reading, line: #(String, Int)) -> Reading {
-  read_text(reading, text: trim_start(line.0), line: line.1)
+fn parse_line(reading: Reading, line: #(String, Int)) -> Reading {
+  parse_box_text(reading, text: trim_start(line.0), line: line.1)
 }
 
-fn read_text(reading: Reading, text text: String, line line: Int) -> Reading {
+fn parse_box_text(
+  reading: Reading,
+  text text: String,
+  line line: Int,
+) -> Reading {
   case is_fence(text), reading.in_code {
     True, in_code -> Reading(..reading, in_code: !in_code)
     False, True -> reading

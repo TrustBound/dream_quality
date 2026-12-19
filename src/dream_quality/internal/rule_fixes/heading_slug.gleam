@@ -19,16 +19,16 @@ pub fn get_heading_slug(heading: String) -> String {
   heading
   |> trim
   |> split("`")
-  |> index_map(clean_part)
+  |> index_map(omit_part_marks)
   |> join("")
   |> lowercase
-  |> keep_slug_characters
+  |> omit_non_slug_characters
   |> replace(" ", "-")
 }
 
 /// A part outside a code span loses its inline marks. A part inside one,
 /// at an odd place, is kept.
-fn clean_part(part: String, index: Int) -> String {
+fn omit_part_marks(part: String, index: Int) -> String {
   case index % 2 {
     0 -> remove_inline_marks(part)
     _ -> part
@@ -37,13 +37,13 @@ fn clean_part(part: String, index: Int) -> String {
 
 /// Removes each character that is not a letter, a combining mark, a
 /// decimal digit, an underscore, a space or a hyphen, in any script.
-@external(erlang, "dream_quality_fix", "keep_slug_characters")
-fn keep_slug_characters(text: String) -> String
+@external(erlang, "dream_quality_fix", "omit_non_slug_characters")
+fn omit_non_slug_characters(text: String) -> String
 
 fn remove_inline_marks(text: String) -> String {
   text
   |> remove_html_tags
-  |> keep_link_text
+  |> omit_link_addresses
   |> split(" ")
   |> map(remove_emphasis_underscores)
   |> join(" ")
@@ -54,20 +54,20 @@ fn remove_inline_marks(text: String) -> String {
 fn remove_html_tags(text: String) -> String {
   text
   |> split("<")
-  |> index_map(drop_tag)
+  |> index_map(omit_tag)
   |> join("")
 }
 
 /// The first part comes before any `<`, so it has no tag.
-fn drop_tag(part: String, index: Int) -> String {
+fn omit_tag(part: String, index: Int) -> String {
   use <- guard(index == 0, part)
-  case starts_with_tag(part), split_once(part, ">") {
+  case is_tag_start(part), split_once(part, ">") {
     True, Ok(#(_tag, after)) -> after
     _, _ -> "<" <> part
   }
 }
 
-fn starts_with_tag(text: String) -> Bool {
+fn is_tag_start(text: String) -> Bool {
   case pop_grapheme(text) {
     Ok(#(first, _)) -> contains(tag_starts, first)
     Error(Nil) -> False
@@ -76,15 +76,15 @@ fn starts_with_tag(text: String) -> Bool {
 
 /// Changes each `[text](address)` to `[text`. The `[` goes later, with
 /// the other marks.
-fn keep_link_text(text: String) -> String {
+fn omit_link_addresses(text: String) -> String {
   text
   |> split("](")
-  |> index_map(drop_address)
+  |> index_map(omit_address)
   |> join("")
 }
 
 /// The first part comes before any `](`, so it has no address.
-fn drop_address(part: String, index: Int) -> String {
+fn omit_address(part: String, index: Int) -> String {
   use <- guard(index == 0, part)
   case split_once(part, ")") {
     Ok(#(_address, after)) -> after
