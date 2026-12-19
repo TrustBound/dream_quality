@@ -197,8 +197,9 @@ pub fn load_expected(
   #(exit_code, trim_end(text))
 }
 
-/// The names of the optional rules, written in their modules, and the
-/// names of the four rules of the exceptions, kept as constants.
+/// The names of the optional rules, written in their modules or in a
+/// constant whose name ends in `_rule_name`, and the names of the four
+/// rules of the exceptions, kept as constants.
 pub fn load_rule_names_in_src() -> Result(List(String), FileError) {
   use files <- try(get_files("src/dream_quality/rules"))
   use sources <- try(try_map(files, read))
@@ -207,6 +208,13 @@ pub fn load_rule_names_in_src() -> Result(List(String), FileError) {
   ))
   sources
   |> flat_map(get_texts_between(_, before: "\n    name: \"", after: "\""))
+  |> append(
+    flat_map(sources, get_texts_between(
+      _,
+      before: "_rule_name = \"",
+      after: "\"",
+    )),
+  )
   |> append(get_texts_between(constants, before: " = \"", after: "\""))
   |> filter(contains(_, "."))
   |> sort(compare)

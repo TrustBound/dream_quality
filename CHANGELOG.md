@@ -60,10 +60,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `standards.validate_standards` checks every rule that the run gets, the
   two rules of the checklist boxes too. Before, it checked only the rules
   that `add_rule` gave, and the run used the rules of the boxes unchecked.
+- `modules.get_internal_allowance` and `modules.get_internal_callers`
+  return `Result(_, RuleProblem)`: the `SettingValueUnknown` of a value
+  that is not a choice, or of a rule without the setting. Before, they
+  gave `OpaqueTypeAccess` and `AnyPackage` for any other text.
+- `Api.NoInternalAttribute` holds its settings `allow` and `callers` as
+  settings of choices, and `validate_rules` refuses any other value, also
+  one that a team set by the name of the setting with `set_texts`. Before,
+  the rule ran with the default for a misspelled value.
+- `set_texts` keeps the kind of the setting that the rule holds under the
+  name, so a value set by the name is checked as the rule declared it.
 
 ### Added
 - `ValidRules`, with `get_valid_rules` to read the rules of a run and
   `set_rules_off` to turn rules off and keep the value valid.
+- `create_choice_setting`, a setting that holds one text of a fixed list,
+  and the `RuleProblem` `SettingValueUnknown` for a value that is not one
+  of its choices.
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages
   and of the Git rules have a doc example each, from a tested snippet.

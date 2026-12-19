@@ -36,6 +36,7 @@ import snippets/doc/allowed_words_rule.{
 import snippets/doc/check_requests.{get_check_requests}
 import snippets/doc/check_rules.{check_twin_rules}
 import snippets/doc/check_standards.{check_missing_rule}
+import snippets/doc/checked_rules.{get_checked_names, get_rules_without_nesting}
 import snippets/doc/count_reporter.{count_reporter}
 import snippets/doc/create_rule.{no_todo}
 import snippets/doc/describe_changes.{create_changed_run, describe_changes}
@@ -94,7 +95,6 @@ import snippets/doc/try_reporter.{try_count_reporter}
 import snippets/doc/typed_rule.{
   is_float_total_types_check, no_float_total_result,
 }
-import snippets/doc/checked_rules.{get_checked_names, get_rules_without_nesting}
 
 const nested_source =
   "pub fn grade(score: Int) -> String {

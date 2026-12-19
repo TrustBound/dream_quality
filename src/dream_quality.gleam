@@ -33,8 +33,8 @@ import gleam/bit_array.{byte_size, from_string}
 import gleam/dict.{type Dict, get}
 import gleam/int.{add, bitwise_and, max, to_string}
 import gleam/list.{
-  any, append, drop, filter, filter_map, flat_map, flatten, fold, group,
-  index_map, partition, reverse, sort, take, try_map, unique,
+  any, append, drop, filter, filter_map, find_map, flat_map, flatten, fold,
+  group, index_map, partition, reverse, sort, take, try_map, unique,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, replace_error, try, unwrap}
@@ -467,6 +467,7 @@ pub opaque type TextsSetting {
 type TextsKind {
   PlainTexts
   PatternTexts
+  ChoiceTexts(allowed: List(String))
 }
 
 /// The settings that a rule's check gets.
@@ -534,6 +535,17 @@ pub type RuleProblem {
   InvalidRuleName(
     /// The name of the rule.
     name: String,
+  )
+  /// A setting of choices holds a value that is not one of its choices.
+  SettingValueUnknown(
+    /// The name of the rule.
+    rule: String,
+    /// The name of the setting.
+    setting: String,
+    /// The texts that the rule set.
+    value: List(String),
+    /// The choices of the setting.
+    allowed: List(String),
   )
   /// A whole-number setting is below its minimum.
   SettingBelowMinimum(
@@ -2886,6 +2898,69 @@ pub fn create_pattern_setting(
   )
 }
 
+/// Makes a setting that holds one choice from a fixed list, such as who
+/// calls an item.
+///
+/// Returns the setting. Its value is `default` or one text of `others`,
+/// and `default` when the rule does not set it, so the default is always a
+/// choice. `validate_rules` refuses any other value
+/// with `SettingValueUnknown`, also one that a team sets by the name of the
+/// setting with `set_texts`.
+///
+/// ### A setting of choices <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/choice_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   type Files, type Finding, type Rule, type RuleProblem, type Settings,
+///   type TextsSetting, type ValidRules, OnModules, create_choice_setting,
+///   create_rule, set_texts, validate_rules,
+/// }
+///
+/// /// Who calls the code of a package: any package, or the package itself.
+/// pub fn get_callers_setting() -> TextsSetting {
+///   create_choice_setting(
+///     name: "callers",
+///     description: "Who calls the code: any for any package, own for the package itself.",
+///     default: "any",
+///     others: ["own"],
+///   )
+/// }
+///
+/// /// The rule of a team, with the callers that the team chose.
+/// pub fn team_callers(callers callers: String) -> Rule {
+///   create_rule(
+///     name: "Team.Callers",
+///     description: "The code has the callers that the team chose.",
+///     check: OnModules(find_nothing),
+///   )
+///   |> set_texts(setting: get_callers_setting(), value: [callers])
+/// }
+///
+/// /// Error([SettingValueUnknown(rule: "Team.Callers", setting: "callers",
+/// /// value: ["oen"], allowed: ["any", "own"])]): "oen" is not a choice.
+/// pub fn check_misspelled_callers() -> Result(ValidRules, List(RuleProblem)) {
+///   validate_rules([team_callers(callers: "oen")])
+/// }
+///
+/// fn find_nothing(_files: Files, _settings: Settings) -> List(Finding) {
+///   []
+/// }
+/// ```
+pub fn create_choice_setting(
+  name name: String,
+  description description: String,
+  default default: String,
+  others others: List(String),
+) -> TextsSetting {
+  TextsSetting(
+    name:,
+    description:,
+    default: [default],
+    holds: ChoiceTexts(allowed: [default, ..others]),
+    ordered: False,
+  )
+}
+
 /// Marks a setting of texts as ordered: the order of its texts is their
 /// meaning, such as levels from the lowest.
 ///
@@ -2994,7 +3069,7 @@ pub fn set_texts(
   Rule(
     ..rule,
     settings: Settings([
-      TextsValue(setting:, value:),
+      TextsValue(setting: get_declared_setting(stored, setting), value:),
       ..filter(stored, is_other_setting(_, setting.name))
     ]),
   )
@@ -6972,10 +7047,11 @@ fn is_name_character(character: String) -> Bool {
 }
 
 fn get_setting_problems(rule: Rule) -> List(RuleProblem) {
-  list.append(
+  flatten([
     filter_map(get_setting_values(rule), get_setting_problem(_, rule.name)),
     flat_map(get_setting_values(rule), get_pattern_problems(_, rule.name)),
-  )
+    filter_map(get_setting_values(rule), get_choice_problem(_, rule.name)),
+  ])
 }
 
 fn get_pattern_problems(
@@ -8603,5 +8679,61 @@ fn set_rule_off(rule: Rule, is_off: fn(Rule) -> Bool) -> Rule {
   case is_off(rule) {
     True -> Rule(..rule, severity: severity.Off)
     False -> rule
+  }
+}
+
+/// The setting that the rule holds under the name of `setting`, so that a
+/// value set by the name keeps the kind and the choices of the rule. A
+/// setting that the rule does not hold yet is its own declaration.
+fn get_declared_setting(
+  stored: List(SettingValue),
+  setting: TextsSetting,
+) -> TextsSetting {
+  case find_map(stored, get_texts_declaration(_, setting.name)) {
+    Ok(declared) -> declared
+    Error(Nil) -> setting
+  }
+}
+
+fn get_texts_declaration(
+  value: SettingValue,
+  name: String,
+) -> Result(TextsSetting, Nil) {
+  case value {
+    TextsValue(setting:, ..) if setting.name == name -> Ok(setting)
+    TextsValue(..) | IntValue(..) -> Error(Nil)
+  }
+}
+
+/// A value of a setting of choices that is not exactly one choice.
+fn get_choice_problem(
+  value: SettingValue,
+  rule: String,
+) -> Result(RuleProblem, Nil) {
+  case value {
+    TextsValue(
+      setting: TextsSetting(holds: ChoiceTexts(allowed:), name:, ..),
+      value:,
+    ) -> get_unknown_choice(value, rule:, setting: name, allowed:)
+    TextsValue(..) | IntValue(..) -> Error(Nil)
+  }
+}
+
+fn get_unknown_choice(
+  value: List(String),
+  rule rule: String,
+  setting setting: String,
+  allowed allowed: List(String),
+) -> Result(RuleProblem, Nil) {
+  case is_one_choice(value, allowed) {
+    True -> Error(Nil)
+    False -> Ok(SettingValueUnknown(rule:, setting:, value:, allowed:))
+  }
+}
+
+fn is_one_choice(value: List(String), allowed: List(String)) -> Bool {
+  case value {
+    [text] -> list.contains(allowed, text)
+    [] | [_, _, ..] -> False
   }
 }

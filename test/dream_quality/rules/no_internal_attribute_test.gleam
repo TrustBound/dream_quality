@@ -1,19 +1,26 @@
 //// The tests of the rule Api.NoInternalAttribute: `@internal` is only for
 //// an item that must stay in the module of an opaque type.
 
-import dream_quality.{type Rule}
+import dream_quality.{
+  type Rule, SettingValueUnknown, create_texts_setting, set_texts,
+  validate_rules,
+}
+import dream_quality/rules/code.{few_parameters}
 import dream_quality/rules/modules.{
-  AnyPackage, NoInternal, OpaqueTypeAccess, OwnPackageOnly, get_internal_callers,
-  no_internal_attribute, set_internal_callers,
+  AnyPackage, NoInternal, OpaqueTypeAccess, OwnPackageOnly,
+  get_internal_allowance, get_internal_callers, no_internal_attribute,
+  set_internal_allowance, set_internal_callers,
 }
 import dream_quality/sample.{
-  type Sample, add_file, create_expected_problem, create_sample, run_rule,
-  set_path,
+  type Sample, add_file, create_expected_problem, create_sample, format_mismatch,
+  run_rule, set_path, validate_problems,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_error, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import gleam/result.{map_error}
 import matchers/have_problems.{have_problems}
+import snippets/doc/choice_setting.{check_misspelled_callers, team_callers}
 import snippets/doc/rules/internal_callers.{get_callers}
 import snippets/doc/rules/no_internal.{get_allowance}
 
@@ -28,6 +35,161 @@ const order_source =
 
 pub fn tests() -> TestSuite {
   describe("Api.NoInternalAttribute", [
+    it("refuses callers that a team set by name with a misspelled text", fn() {
+      // Arrange
+      let rule = set_callers_by_name(["oen"])
+
+      // Act
+      let checked = validate_rules([rule])
+
+      // Assert
+      checked
+      |> should
+      |> be_error
+      |> be_equal([
+        SettingValueUnknown(
+          rule: "Api.NoInternalAttribute",
+          setting: "callers",
+          value: ["oen"],
+          allowed: ["any", "own"],
+        ),
+      ])
+      |> or_fail_with("Expected the misspelled callers to be refused")
+    }),
+    it("refuses an allowance of two texts and callers of none at once", fn() {
+      // Arrange
+      let allow =
+        create_texts_setting(name: "allow", description: "", default: [])
+      let rule =
+        set_callers_by_name([])
+        |> set_texts(setting: allow, value: ["none", "opaque"])
+
+      // Act
+      let checked = validate_rules([rule])
+
+      // Assert
+      checked
+      |> should
+      |> be_error
+      |> be_equal([
+        SettingValueUnknown(
+          rule: "Api.NoInternalAttribute",
+          setting: "callers",
+          value: [],
+          allowed: ["any", "own"],
+        ),
+        SettingValueUnknown(
+          rule: "Api.NoInternalAttribute",
+          setting: "allow",
+          value: ["none", "opaque"],
+          allowed: ["opaque", "none"],
+        ),
+      ])
+      |> or_fail_with("Expected both settings to be refused")
+    }),
+    it("stops the test kit with the words of the refused callers", fn() {
+      // Arrange
+      let sample = create_package([#(cart_path, decode_source)])
+
+      // Act
+      let outcome =
+        run_rule(sample, set_callers_by_name(["Own"]))
+        |> validate_problems([])
+        |> map_error(format_mismatch)
+
+      // Assert
+      outcome
+      |> should
+      |> be_equal(Error(
+        "The rule did not run: Api.NoInternalAttribute: callers is [\"Own\"], it must be one of any, own",
+      ))
+      |> or_fail_with("Expected the message of the refused callers")
+    }),
+    it("gives the problem of misspelled callers from the getter", fn() {
+      // Act
+      let callers = get_internal_callers(set_callers_by_name(["al"]))
+
+      // Assert
+      callers
+      |> should
+      |> be_equal(
+        Error(
+          SettingValueUnknown(
+            rule: "Api.NoInternalAttribute",
+            setting: "callers",
+            value: ["al"],
+            allowed: ["any", "own"],
+          ),
+        ),
+      )
+      |> or_fail_with("Expected the problem, not a default")
+    }),
+    it(
+      "gives the problem of a rule without the allowance from the getter",
+      fn() {
+        // Act
+        let allowance =
+          get_internal_allowance(few_parameters(max_unlabelled: 2))
+
+        // Assert
+        allowance
+        |> should
+        |> be_equal(
+          Error(
+            SettingValueUnknown(
+              rule: "Functions.FewParameters",
+              setting: "allow",
+              value: [],
+              allowed: ["opaque", "none"],
+            ),
+          ),
+        )
+        |> or_fail_with("Expected the problem, not a default")
+      },
+    ),
+    it("gives OpaqueTypeAccess after NoInternal was set back", fn() {
+      // Arrange
+      let rule =
+        no_internal_attribute(allow: NoInternal)
+        |> set_internal_allowance(OpaqueTypeAccess)
+
+      // Act
+      let allowance = get_internal_allowance(rule)
+
+      // Assert
+      allowance
+      |> should
+      |> be_equal(Ok(OpaqueTypeAccess))
+      |> or_fail_with("Expected the last allowance")
+    }),
+    it("accepts each choice of a setting of choices", fn() {
+      // Act
+      let checked = validate_rules([team_callers(callers: "own")])
+
+      // Assert
+      checked
+      |> should
+      |> be_ok
+      |> or_fail_with("Expected own to be a choice")
+    }),
+    it("refuses a text that is not a choice of a setting of choices", fn() {
+      // Act
+      let checked = check_misspelled_callers()
+
+      // Assert
+      checked
+      |> should
+      |> be_error
+      |> be_equal([
+        SettingValueUnknown(
+          rule: "Team.Callers",
+          setting: "callers",
+          value: ["oen"],
+          allowed: ["any", "own"],
+        ),
+      ])
+      |> or_fail_with("Expected oen to be refused")
+    }),
     it("reports @internal in a module that Gleam hides", fn() {
       // Arrange
       let sample =
@@ -558,7 +720,7 @@ pub fn tests() -> TestSuite {
       // Assert
       callers
       |> should
-      |> be_equal(AnyPackage)
+      |> be_equal(Ok(AnyPackage))
       |> or_fail_with("Expected the last setting")
     }),
     it("gives AnyPackage for a rule that kept the default", fn() {
@@ -569,7 +731,7 @@ pub fn tests() -> TestSuite {
       // Assert
       callers
       |> should
-      |> be_equal(AnyPackage)
+      |> be_equal(Ok(AnyPackage))
       |> or_fail_with("Expected the default callers")
     }),
     it("gives the callers that the rule was set to", fn() {
@@ -579,7 +741,7 @@ pub fn tests() -> TestSuite {
       // Assert
       callers
       |> should
-      |> be_equal(OwnPackageOnly)
+      |> be_equal(Ok(OwnPackageOnly))
       |> or_fail_with("Expected OwnPackageOnly")
     }),
     it("gives the allowance that the rule was set to", fn() {
@@ -589,7 +751,7 @@ pub fn tests() -> TestSuite {
       // Assert
       allowance
       |> should
-      |> be_equal(NoInternal)
+      |> be_equal(Ok(NoInternal))
       |> or_fail_with("Expected NoInternal")
     }),
   ])
@@ -634,4 +796,13 @@ fn opaque_cart() -> String {
 fn movable_cart() -> String {
   opaque_cart()
   <> "@internal\npub fn to_text(c: Cart) -> String {\n  \"cart\"\n}\n\n"
+}
+
+/// The rule with its callers set by the name of the setting, as a team
+/// that does not use `set_internal_callers` can set them.
+fn set_callers_by_name(value: List(String)) -> Rule {
+  let callers =
+    create_texts_setting(name: "callers", description: "", default: [])
+  no_internal_attribute(allow: OpaqueTypeAccess)
+  |> set_texts(setting: callers, value:)
 }

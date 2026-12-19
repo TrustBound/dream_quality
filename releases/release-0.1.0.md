@@ -101,6 +101,7 @@ fn get_rule(problem: Problem) -> String {
 - `dream_quality`: `RulePackage` with `create_package`, `get_package_name` and `get_package_rules`, and `SettingChange` with `get_setting_changes`
 - `dream_quality`: `OnTexts`, `TextFile` with `get_text_path` and `get_text`, `create_text_finding` and `get_text_paths`
 - `dream_quality`: `TextsSetting` with `create_texts_setting`, `set_texts` and `get_texts`
+- `dream_quality`: `create_choice_setting` and `SettingValueUnknown`
 - `dream_quality/standards`: `add_package`, `get_packages`, `set_root` and `get_root`
 - `dream_quality/result`: `RuleChange`, `set_rule_changes` and `get_rule_changes`
 - `dream_quality/rules/imports`: `dependency_levels` and `forbidden_development_dependencies`

@@ -11,8 +11,8 @@ import dream_quality.{
   InvalidLink, InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces,
   NoMessageKinds, NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts,
   PlaceOutsideFile, RepeatedException, ReportedBytes, ReportedLine,
-  SettingBelowMinimum, SourceUnparseable, UnclosedBrace, UnknownName,
-  UnknownPart, UnopenedBrace,
+  SettingBelowMinimum, SettingValueUnknown, SourceUnparseable, UnclosedBrace,
+  UnknownName, UnknownPart, UnopenedBrace,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -66,7 +66,8 @@ pub fn create_failure_diagnostic(failure: Failure) -> Diagnostic {
   Diagnostic(path: "", place: None, message: format_failure(failure))
 }
 
-fn get_rule_problem_message(problem: RuleProblem) -> String {
+/// The words of a problem of the rules, for a diagnostic or a finding.
+pub fn get_rule_problem_message(problem: RuleProblem) -> String {
   case problem {
     DuplicateRule(name:) ->
       "two rules are named "
@@ -88,6 +89,14 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> ": the link \""
       <> link
       <> "\" is not a URI: give a full address with its scheme, such as https://example.com/standards#rules, and write a space as %20"
+    SettingValueUnknown(rule:, setting:, value:, allowed:) ->
+      rule
+      <> ": "
+      <> setting
+      <> " is ["
+      <> join(map(value, format_quoted_text), ", ")
+      <> "], it must be one of "
+      <> join(allowed, ", ")
     SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
       rule
       <> ": "
@@ -238,4 +247,8 @@ fn format_pattern_fault(fault: PatternFault) -> String {
 
 fn quote_part(part: String) -> String {
   "\"" <> part <> "\""
+}
+
+fn format_quoted_text(text: String) -> String {
+  "\"" <> text <> "\""
 }
