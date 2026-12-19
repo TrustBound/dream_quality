@@ -238,8 +238,8 @@ pub fn function_example() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -253,11 +253,11 @@ pub fn function_example() -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -286,8 +286,8 @@ pub fn fence_language() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -301,11 +301,11 @@ pub fn fence_language() -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -314,7 +314,7 @@ pub fn fence_language() -> Rule {
 ///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
-pub fn readme_sections(sections: List(String)) -> Rule {
+pub fn readme_missing_section(sections: List(String)) -> Rule {
   create_rule(
     name: "Docs.ReadmeMissingSection",
     description: "The README has each section of the list.",
@@ -328,15 +328,15 @@ pub fn readme_sections(sections: List(String)) -> Rule {
 /// under Features gets no report.
 ///
 /// Returns the rule with the setting `sections`, as for
-/// `readme_sections`.
+/// `readme_missing_section`.
 ///
 /// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -350,11 +350,11 @@ pub fn readme_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -363,7 +363,7 @@ pub fn readme_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
-pub fn readme_extra_sections(sections: List(String)) -> Rule {
+pub fn readme_extra_section(sections: List(String)) -> Rule {
   create_rule(
     name: "Docs.ReadmeExtraSection",
     description: "The README has no section that is not on the list.",
@@ -382,15 +382,15 @@ pub fn readme_extra_sections(sections: List(String)) -> Rule {
 /// in its place.
 ///
 /// Returns the rule with the setting `sections`, as for
-/// `readme_sections`.
+/// `readme_missing_section`.
 ///
 /// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -404,11 +404,11 @@ pub fn readme_extra_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -437,8 +437,8 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -452,11 +452,11 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -465,7 +465,7 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 ///   |> add_rule(guide_contents(["docs/guides/*.md"]))
 /// }
 /// ```
-pub fn release_note_sections(sections: List(String)) -> Rule {
+pub fn release_note_missing_section(sections: List(String)) -> Rule {
   create_rule(
     name: "Docs.ReleaseNoteMissingSection",
     description: "Each release note has each section of the list.",
@@ -485,8 +485,8 @@ pub fn release_note_sections(sections: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -500,11 +500,11 @@ pub fn release_note_sections(sections: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -534,8 +534,8 @@ pub fn link_text(texts: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -549,11 +549,11 @@ pub fn link_text(texts: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -581,8 +581,8 @@ pub fn link_target() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -596,11 +596,11 @@ pub fn link_target() -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -636,8 +636,8 @@ pub fn guide_example(paths: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -651,11 +651,11 @@ pub fn guide_example(paths: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))

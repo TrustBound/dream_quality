@@ -1,0 +1,5 @@
+Modules.PartOrder, 1 error
+src/part_order.gleam:8:1: [Modules.PartOrder] this is a type, and it comes after a public function at line 4: move it up, to the other parts of its kind
+
+Fixes: 1 problem with a safe fix: run fix.
+1 problem.

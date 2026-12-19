@@ -1,0 +1,4 @@
+Functions.MaxFunctionLines, 1 error
+src/max_function_lines.gleam:2:1: [Functions.MaxFunctionLines] get_total has 6 lines, the most is 5: move a step into a function of its own
+
+1 problem.

@@ -12,7 +12,7 @@ import gleam/string.{starts_with}
 /// Reports a branch whose name does not start with `feature/` or `fix/`.
 pub fn branch_name() -> Rule {
   create_rule(
-    name: "Git.BranchName",
+    name: "Git.BranchPrefix",
     description: "A branch starts with feature/ or fix/.",
     check: OnMessages([BranchName], find_wrong_branch),
   )

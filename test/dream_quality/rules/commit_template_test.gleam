@@ -10,7 +10,7 @@ import dream_quality.{
 }
 import dream_quality/rules/git.{
   type Template, AnyCase, OptionalScope, commit_section_order, commit_sections,
-  create_template, create_title_form, empty_commit_sections, get_free_type_case,
+  create_template, create_title_form, empty_commit_section, get_free_type_case,
   get_free_types, get_headings, set_free_types, set_type_case,
   text_before_sections,
 }
@@ -196,7 +196,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n- It was wrong.\n\n## What\n- The sum.",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -211,7 +211,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n- It was wrong.\n\n## What\n- The sum.\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -226,7 +226,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n- It was wrong.\n\n## What\n\nRefs: DRM-12\nSigned-off-by: Kim <kim@example.com>",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -286,7 +286,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n## What\n- The sum.",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -301,7 +301,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n- a\n\n## What\n   \n\t\n",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -316,7 +316,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n- a\n\n## What\nNone.",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -331,7 +331,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n- a\n\n## What\n\nRefs: DRM-12",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert
@@ -346,7 +346,7 @@ pub fn tests() -> TestSuite {
           check_body(
             "fix(cart): keep",
             "## Why\n### Detail\n\n## What\n- b",
-            empty_commit_sections(template()),
+            empty_commit_section(template()),
           )
 
         // Assert

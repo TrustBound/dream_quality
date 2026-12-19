@@ -181,27 +181,27 @@ pub fn no_get_from_storage(storage storage: List(String)) -> Rule {
   |> set_texts(storage_setting(), storage)
 }
 
-/// Makes the rule `Naming.MaxWords`: a name has at most `max_words` words.
+/// Makes the rule `Naming.MaxNameWords`: a name has at most `max_words` words.
 ///
 /// Returns the rule with the setting `max_words`, at least 1. The rule
 /// splits a name into words as `Naming.BannedWords` does, and checks the
 /// same names.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/max_name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality/rules/names.{name_words}
+/// import dream_quality/rules/names.{max_name_words}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
-/// /// The standards of a team with the rule `Naming.MaxWords`.
+/// /// The standards of a team with the rule `Naming.MaxNameWords`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(name_words(max_words: 3))
+///   |> add_rule(max_name_words(max_words: 3))
 /// }
 /// ```
-pub fn name_words(max_words max_words: Int) -> Rule {
+pub fn max_name_words(max_words max_words: Int) -> Rule {
   create_rule(
-    name: "Naming.MaxWords",
+    name: "Naming.MaxNameWords",
     description: "A name has at most `max_words` words.",
     check: OnModules(find_long_names),
   )

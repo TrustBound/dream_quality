@@ -1,6 +1,6 @@
 import dream_quality/rules/git.{
   LowerLetter, NeedsScope, commit_section_order, commit_sections, commit_title,
-  create_template, create_title_form, empty_commit_sections, set_first_letter,
+  create_template, create_title_form, empty_commit_section, set_first_letter,
   set_free_types, set_scopes, text_before_sections, title_end, title_length,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -21,6 +21,6 @@ pub fn get_shop_template_standards() -> Standards {
   |> add_rule(title_end(endings: ["."]))
   |> add_rule(commit_sections(template))
   |> add_rule(commit_section_order(template))
-  |> add_rule(empty_commit_sections(template))
+  |> add_rule(empty_commit_section(template))
   |> add_rule(text_before_sections(template))
 }

@@ -146,7 +146,7 @@ type FooterLines {
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   NeedsScope, branch_prefix, commit_sections, commit_title, create_template,
 ///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -158,7 +158,7 @@ type FooterLines {
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
-///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+///   |> add_rule(branch_prefix(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
 /// ```
@@ -733,7 +733,7 @@ const revert_starts = ["Revert \"", "Reapply \""]
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   NeedsScope, branch_prefix, commit_sections, commit_title, create_template,
 ///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -745,7 +745,7 @@ const revert_starts = ["Revert \"", "Reapply \""]
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
-///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+///   |> add_rule(branch_prefix(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
 /// ```
@@ -894,7 +894,7 @@ pub fn title_pattern(patterns patterns: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   FooterNeeded, blank_line_after_title, body_line_length, breaking_change_footer,
-///   required_footers,
+///   required_footer,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -904,7 +904,7 @@ pub fn title_pattern(patterns patterns: List(String)) -> Rule {
 ///   create_standards()
 ///   |> add_rule(blank_line_after_title())
 ///   |> add_rule(body_line_length(max: 72))
-///   |> add_rule(required_footers(tokens: ["Refs"]))
+///   |> add_rule(required_footer(tokens: ["Refs"]))
 ///   |> add_rule(breaking_change_footer(footer: FooterNeeded))
 /// }
 /// ```
@@ -927,7 +927,7 @@ pub fn blank_line_after_title() -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   FooterNeeded, blank_line_after_title, body_line_length, breaking_change_footer,
-///   required_footers,
+///   required_footer,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -937,7 +937,7 @@ pub fn blank_line_after_title() -> Rule {
 ///   create_standards()
 ///   |> add_rule(blank_line_after_title())
 ///   |> add_rule(body_line_length(max: 72))
-///   |> add_rule(required_footers(tokens: ["Refs"]))
+///   |> add_rule(required_footer(tokens: ["Refs"]))
 ///   |> add_rule(breaking_change_footer(footer: FooterNeeded))
 /// }
 /// ```
@@ -967,7 +967,7 @@ pub fn body_line_length(max max: Int) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   FooterNeeded, blank_line_after_title, body_line_length, breaking_change_footer,
-///   required_footers,
+///   required_footer,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -977,11 +977,11 @@ pub fn body_line_length(max max: Int) -> Rule {
 ///   create_standards()
 ///   |> add_rule(blank_line_after_title())
 ///   |> add_rule(body_line_length(max: 72))
-///   |> add_rule(required_footers(tokens: ["Refs"]))
+///   |> add_rule(required_footer(tokens: ["Refs"]))
 ///   |> add_rule(breaking_change_footer(footer: FooterNeeded))
 /// }
 /// ```
-pub fn required_footers(tokens tokens: List(String)) -> Rule {
+pub fn required_footer(tokens tokens: List(String)) -> Rule {
   create_rule(
     name: "Git.RequiredFooter",
     description: "A commit has the footers that the team needs.",
@@ -991,7 +991,7 @@ pub fn required_footers(tokens tokens: List(String)) -> Rule {
   |> set_token_case(AnyCase)
 }
 
-/// Sets whether the case of a token of `required_footers` matters.
+/// Sets whether the case of a token of `required_footer` matters.
 ///
 /// Returns the rule. With `ExactCase`, `refs: 12` is not the footer `Refs`.
 ///
@@ -999,11 +999,11 @@ pub fn required_footers(tokens tokens: List(String)) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
-/// import dream_quality/rules/git.{AnyCase, required_footers, set_token_case}
+/// import dream_quality/rules/git.{AnyCase, required_footer, set_token_case}
 ///
 /// /// The footer `Refs`, which the team may write in any case, as `refs: 12`.
 /// pub fn create_references_rule() -> Rule {
-///   required_footers(tokens: ["Refs"])
+///   required_footer(tokens: ["Refs"])
 ///   |> set_token_case(AnyCase)
 /// }
 /// ```
@@ -1027,7 +1027,7 @@ pub fn set_token_case(rule: Rule, token_case: LetterCase) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   FooterNeeded, blank_line_after_title, body_line_length, breaking_change_footer,
-///   required_footers,
+///   required_footer,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
@@ -1037,7 +1037,7 @@ pub fn set_token_case(rule: Rule, token_case: LetterCase) -> Rule {
 ///   create_standards()
 ///   |> add_rule(blank_line_after_title())
 ///   |> add_rule(body_line_length(max: 72))
-///   |> add_rule(required_footers(tokens: ["Refs"]))
+///   |> add_rule(required_footer(tokens: ["Refs"]))
 ///   |> add_rule(breaking_change_footer(footer: FooterNeeded))
 /// }
 /// ```
@@ -1060,7 +1060,7 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   OptionalScope, commit_section_order, commit_sections, commit_title,
-///   create_template, create_title_form, empty_commit_sections, set_free_types,
+///   create_template, create_title_form, empty_commit_section, set_free_types,
 ///   text_before_sections,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1077,7 +1077,7 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(template))
 ///   |> add_rule(commit_section_order(template))
-///   |> add_rule(empty_commit_sections(template))
+///   |> add_rule(empty_commit_section(template))
 ///   |> add_rule(text_before_sections(template))
 /// }
 /// ```
@@ -1097,7 +1097,7 @@ pub fn create_template(headings headings: List(String)) -> Template {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   OptionalScope, commit_section_order, commit_sections, commit_title,
-///   create_template, create_title_form, empty_commit_sections, set_free_types,
+///   create_template, create_title_form, empty_commit_section, set_free_types,
 ///   text_before_sections,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1114,7 +1114,7 @@ pub fn create_template(headings headings: List(String)) -> Template {
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(template))
 ///   |> add_rule(commit_section_order(template))
-///   |> add_rule(empty_commit_sections(template))
+///   |> add_rule(empty_commit_section(template))
 ///   |> add_rule(text_before_sections(template))
 /// }
 /// ```
@@ -1248,7 +1248,7 @@ pub fn get_free_type_case(template: Template) -> LetterCase {
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   NeedsScope, branch_prefix, commit_sections, commit_title, create_template,
 ///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1260,7 +1260,7 @@ pub fn get_free_type_case(template: Template) -> LetterCase {
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
-///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+///   |> add_rule(branch_prefix(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
 /// ```
@@ -1286,7 +1286,7 @@ pub fn commit_sections(template: Template) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   OptionalScope, commit_section_order, commit_sections, commit_title,
-///   create_template, create_title_form, empty_commit_sections, set_free_types,
+///   create_template, create_title_form, empty_commit_section, set_free_types,
 ///   text_before_sections,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1303,7 +1303,7 @@ pub fn commit_sections(template: Template) -> Rule {
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(template))
 ///   |> add_rule(commit_section_order(template))
-///   |> add_rule(empty_commit_sections(template))
+///   |> add_rule(empty_commit_section(template))
 ///   |> add_rule(text_before_sections(template))
 /// }
 /// ```
@@ -1329,7 +1329,7 @@ pub fn commit_section_order(template: Template) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   OptionalScope, commit_section_order, commit_sections, commit_title,
-///   create_template, create_title_form, empty_commit_sections, set_free_types,
+///   create_template, create_title_form, empty_commit_section, set_free_types,
 ///   text_before_sections,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1346,11 +1346,11 @@ pub fn commit_section_order(template: Template) -> Rule {
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(template))
 ///   |> add_rule(commit_section_order(template))
-///   |> add_rule(empty_commit_sections(template))
+///   |> add_rule(empty_commit_section(template))
 ///   |> add_rule(text_before_sections(template))
 /// }
 /// ```
-pub fn empty_commit_sections(template: Template) -> Rule {
+pub fn empty_commit_section(template: Template) -> Rule {
   create_rule(
     name: "Git.EmptyCommitSection",
     description: "Each section of a commit holds text.",
@@ -1372,7 +1372,7 @@ pub fn empty_commit_sections(template: Template) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/git.{
 ///   OptionalScope, commit_section_order, commit_sections, commit_title,
-///   create_template, create_title_form, empty_commit_sections, set_free_types,
+///   create_template, create_title_form, empty_commit_section, set_free_types,
 ///   text_before_sections,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1389,7 +1389,7 @@ pub fn empty_commit_sections(template: Template) -> Rule {
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(template))
 ///   |> add_rule(commit_section_order(template))
-///   |> add_rule(empty_commit_sections(template))
+///   |> add_rule(empty_commit_section(template))
 ///   |> add_rule(text_before_sections(template))
 /// }
 /// ```
@@ -1402,7 +1402,7 @@ pub fn text_before_sections(template: Template) -> Rule {
   |> set_template(template)
 }
 
-/// Makes the rule `Git.BranchName`: the name of a branch starts with a
+/// Makes the rule `Git.BranchPrefix`: the name of a branch starts with a
 /// prefix of the list, and has a name after it.
 ///
 /// Returns the rule with the settings `prefixes`, as `feature/`, and
@@ -1413,7 +1413,7 @@ pub fn text_before_sections(template: Template) -> Rule {
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   NeedsScope, branch_prefix, commit_sections, commit_title, create_template,
 ///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1425,16 +1425,13 @@ pub fn text_before_sections(template: Template) -> Rule {
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
-///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+///   |> add_rule(branch_prefix(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
 /// ```
-pub fn branch_prefixes(
-  prefixes: List(String),
-  base base: List(String),
-) -> Rule {
+pub fn branch_prefix(prefixes: List(String), base base: List(String)) -> Rule {
   create_rule(
-    name: "Git.BranchName",
+    name: "Git.BranchPrefix",
     description: "A branch name starts with a prefix of the list.",
     check: OnMessages([BranchName], find_branch_problems),
   )
@@ -1452,7 +1449,7 @@ pub fn branch_prefixes(
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
-///   NeedsScope, branch_prefixes, commit_sections, commit_title, create_template,
+///   NeedsScope, branch_prefix, commit_sections, commit_title, create_template,
 ///   create_title_form, pull_request_labels,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -1464,7 +1461,7 @@ pub fn branch_prefixes(
 ///   create_standards()
 ///   |> add_rule(commit_title(title))
 ///   |> add_rule(commit_sections(create_template(headings: ["## Why", "## What"])))
-///   |> add_rule(branch_prefixes(["feature/", "fix/"], base: ["main"]))
+///   |> add_rule(branch_prefix(["feature/", "fix/"], base: ["main"]))
 ///   |> add_rule(pull_request_labels())
 /// }
 /// ```

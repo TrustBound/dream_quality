@@ -10,7 +10,7 @@ import dream_quality.{
 }
 import dream_quality/rules/git.{
   ExactCase, FooterNeeded, FooterOptional, blank_line_after_title,
-  body_line_length, breaking_change_footer, required_footers, set_token_case,
+  body_line_length, breaking_change_footer, required_footer, set_token_case,
 }
 import dream_quality/standards.{get_rules}
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -298,7 +298,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nrefs: 12",
-            required_footers(tokens: ["Refs"]) |> set_token_case(ExactCase),
+            required_footer(tokens: ["Refs"]) |> set_token_case(ExactCase),
           )
 
         // Assert
@@ -316,7 +316,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nRefs: 12",
-            required_footers(tokens: ["Refs"]) |> set_token_case(ExactCase),
+            required_footer(tokens: ["Refs"]) |> set_token_case(ExactCase),
           )
 
         // Assert
@@ -334,7 +334,7 @@ pub fn tests() -> TestSuite {
               Commit,
               "fix(cart): keep",
               "The sum.\n\nMore words.\nRefs: 12",
-              required_footers(tokens: ["Refs"]),
+              required_footer(tokens: ["Refs"]),
             )
 
           // Assert
@@ -355,7 +355,7 @@ pub fn tests() -> TestSuite {
               Commit,
               "fix(cart): keep",
               "The sum.\n\nRefs:",
-              required_footers(tokens: ["Refs"]),
+              required_footer(tokens: ["Refs"]),
             )
 
           // Assert
@@ -374,7 +374,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nRefsx:12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -394,7 +394,7 @@ pub fn tests() -> TestSuite {
               Commit,
               "fix(cart): keep",
               "The sum.\n\nrefs:12",
-              required_footers(tokens: ["Refs"]),
+              required_footer(tokens: ["Refs"]),
             )
 
           // Assert
@@ -413,7 +413,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nRefs: DRM-12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -429,7 +429,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nRefs #12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -445,7 +445,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nReviewed-by: Kim\nRefs: DRM-12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -461,7 +461,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nNote: one\n  two\nRefs: DRM-12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -477,7 +477,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -495,7 +495,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "Refs: DRM-12\n\nThe sum.",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -513,7 +513,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nRefs:",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -531,7 +531,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nRefs:12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -549,7 +549,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nrefs: 12",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert
@@ -565,7 +565,7 @@ pub fn tests() -> TestSuite {
             Commit,
             "fix(cart): keep",
             "The sum.\n\nNote that: the sum",
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
           )
 
         // Assert

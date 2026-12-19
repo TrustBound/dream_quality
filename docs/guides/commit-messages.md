@@ -94,7 +94,7 @@ A template asks each commit for the same sections. `create_template` takes the h
 ```gleam
 import dream_quality/rules/git.{
   LowerLetter, NeedsScope, commit_section_order, commit_sections, commit_title,
-  create_template, create_title_form, empty_commit_sections, set_first_letter,
+  create_template, create_title_form, empty_commit_section, set_first_letter,
   set_free_types, set_scopes, text_before_sections, title_end, title_length,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -115,14 +115,14 @@ pub fn get_shop_template_standards() -> Standards {
   |> add_rule(title_end(endings: ["."]))
   |> add_rule(commit_sections(template))
   |> add_rule(commit_section_order(template))
-  |> add_rule(empty_commit_sections(template))
+  |> add_rule(empty_commit_section(template))
   |> add_rule(text_before_sections(template))
 }
 ```
 
 - **`commit_sections`** asks for each heading.
 - **`commit_section_order`** asks for them in the order of the list.
-- **`empty_commit_sections`** asks for text below each one.
+- **`empty_commit_section`** asks for text below each one.
 - **`text_before_sections`** asks for no text between the title and the first heading.
 - **`set_free_types`** names the types that need no template, here `docs`. It takes the form of the title, so it reads the type the same way.
 
@@ -176,7 +176,7 @@ A rule says what is wrong. Your team knows how to do it well: what a scope names
 import dream_quality.{set_guidance, set_part_guidance}
 import dream_quality/rules/git.{
   LowerLetter, NeedsScope, commit_section_order, commit_sections, commit_title,
-  create_template, create_title_form, empty_commit_sections, set_first_letter,
+  create_template, create_title_form, empty_commit_section, set_first_letter,
   set_free_types, set_scopes, text_before_sections, title_end, title_length,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -208,7 +208,7 @@ pub fn get_shop_guidance_standards() -> Standards {
   )
   |> add_rule(commit_section_order(template))
   |> add_rule(
-    empty_commit_sections(template)
+    empty_commit_section(template)
     |> set_part_guidance(
       part: "## Why",
       text: "The reason for the change, which the diff does not show.",

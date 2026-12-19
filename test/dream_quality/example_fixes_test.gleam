@@ -7,7 +7,7 @@ import dream_quality/rules/code.{no_echo}
 import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/modules.{
   Imports, PrivateFunctions, PublicFunctions, Types, no_needless_qualification,
-  order_in_file,
+  part_order,
 }
 import dream_quality/sample.{
   type SampleError, type SampleRun, create_sample, get_fixed_source, get_fixes,
@@ -82,14 +82,14 @@ const snippets = "test/snippets/"
 fn get_fixed_examples() -> List(FixedExample) {
   [
     FixedExample(
-      rule: order_in_file(order: [
+      rule: part_order(order: [
         Imports,
         Types,
         PublicFunctions,
         PrivateFunctions,
       ]),
-      path: "src/order_in_file.gleam",
-      example: "rules/order_in_file.gleam",
+      path: "src/part_order.gleam",
+      example: "rules/part_order.gleam",
     ),
     FixedExample(
       rule: no_needless_qualification(),

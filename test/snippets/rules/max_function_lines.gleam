@@ -1,4 +1,4 @@
-/// Flagged with `function_lines(max_lines: 5)`: it has 6 lines.
+/// Flagged with `max_function_lines(max_lines: 5)`: it has 6 lines.
 pub fn get_total(price: Int, count: Int) -> Int {
   let subtotal = price * count
   let tax = subtotal / 5

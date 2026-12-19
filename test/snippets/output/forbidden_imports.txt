@@ -1,4 +1,4 @@
-Imports.Forbidden, 1 error
-test/shop/cart_test.gleam:2:1: [Imports.Forbidden] this file imports shop/internal/codec/price, which your standards forbid here: use a module that it may import
+Imports.ForbiddenImports, 1 error
+test/shop/cart_test.gleam:2:1: [Imports.ForbiddenImports] this file imports shop/internal/codec/price, which your standards forbid here: use a module that it may import
 
 1 problem.

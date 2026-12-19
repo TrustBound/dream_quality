@@ -1,4 +1,0 @@
-Files.MaxLines, 1 error
-src/file_lines.gleam:13:1: [Files.MaxLines] this file has 20 lines, the most is 12: move a part with its own job into a module of its own
-
-1 problem.

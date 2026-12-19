@@ -10,7 +10,7 @@ import dream_quality/rules/code.{client_place}
 import dream_quality/rules/git.{
   FooterOptional, OptionalScope, breaking_change_footer, commit_sections,
   commit_title, create_forbidden_paths, create_template, create_title_form,
-  forbidden_files, required_footers,
+  forbidden_files, required_footer,
 }
 import dream_quality/rules/tests.{
   arrange_act_assert, get_joined_sections, get_optional_sections,
@@ -155,7 +155,7 @@ pub fn tests() -> TestSuite {
         // Arrange
         let rule =
           set_by_name(
-            required_footers(tokens: ["Refs"]),
+            required_footer(tokens: ["Refs"]),
             name: "token_case",
             value: [
               "exactly",

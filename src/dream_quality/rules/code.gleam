@@ -465,55 +465,55 @@ pub fn few_paths(max_paths max_paths: Int) -> Rule {
   |> set_int(max_paths_setting(), max_paths)
 }
 
-/// Makes the rule `Functions.MaxLines`: a function has at most `max_lines`
+/// Makes the rule `Functions.MaxFunctionLines`: a function has at most `max_lines`
 /// lines.
 ///
 /// Returns the rule with the setting `max_lines`, at least 1. The lines go
 /// from `fn` or `pub fn` to the closing `}`, also the empty ones. The doc
 /// comment does not count.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/max_function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality/rules/code.{function_lines}
+/// import dream_quality/rules/code.{max_function_lines}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
-/// /// The standards of a team with the rule `Functions.MaxLines`.
+/// /// The standards of a team with the rule `Functions.MaxFunctionLines`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(function_lines(max_lines: 5))
+///   |> add_rule(max_function_lines(max_lines: 5))
 /// }
 /// ```
-pub fn function_lines(max_lines max_lines: Int) -> Rule {
+pub fn max_function_lines(max_lines max_lines: Int) -> Rule {
   create_rule(
-    name: "Functions.MaxLines",
+    name: "Functions.MaxFunctionLines",
     description: "A function has at most `max_lines` lines.",
     check: OnModules(find_long_functions),
   )
   |> set_int(max_lines_setting(), max_lines)
 }
 
-/// Makes the rule `Files.MaxLines`: a file has at most `max_lines` lines.
+/// Makes the rule `Files.MaxFileLines`: a file has at most `max_lines` lines.
 ///
 /// Returns the rule with the setting `max_lines`, at least 1. Every line
 /// counts, also the empty ones and the comments. The report is on the
 /// first line over the limit.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/max_file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality/rules/code.{file_lines}
+/// import dream_quality/rules/code.{max_file_lines}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
-/// /// The standards of a team with the rule `Files.MaxLines`.
+/// /// The standards of a team with the rule `Files.MaxFileLines`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(file_lines(max_lines: 12))
+///   |> add_rule(max_file_lines(max_lines: 12))
 /// }
 /// ```
-pub fn file_lines(max_lines max_lines: Int) -> Rule {
+pub fn max_file_lines(max_lines max_lines: Int) -> Rule {
   create_rule(
-    name: "Files.MaxLines",
+    name: "Files.MaxFileLines",
     description: "A file has at most `max_lines` lines.",
     check: OnModules(find_long_files),
   )
@@ -599,19 +599,19 @@ pub fn no_copied_function(min_body_nodes min_body_nodes: Int) -> Rule {
 /// Returns the rule with the setting `max_fields`, at least 0. It counts the
 /// fields of each constructor apart.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/max_bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality/rules/code.{bool_fields}
+/// import dream_quality/rules/code.{max_bool_fields}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
 /// /// The standards of a team with the rule `Types.MaxBoolFields`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(bool_fields(max_fields: 2))
+///   |> add_rule(max_bool_fields(max_fields: 2))
 /// }
 /// ```
-pub fn bool_fields(max_fields max_fields: Int) -> Rule {
+pub fn max_bool_fields(max_fields max_fields: Int) -> Rule {
   create_rule(
     name: "Types.MaxBoolFields",
     description: "A constructor has at most `max_fields` Bool fields.",

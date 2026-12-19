@@ -57,7 +57,7 @@ import gleam/string.{
 import glexer.{type Position, discard_comments, discard_whitespace, lex}
 import glexer/token.{type Token, Dot, UpperName}
 
-/// A part of a file, for `order_in_file`.
+/// A part of a file, for `part_order`.
 pub type FilePart {
   /// The `import` lines.
   Imports
@@ -100,7 +100,7 @@ pub type InternalCallers {
   OwnPackageOnly
 }
 
-/// Makes the rule `Modules.Order`: the parts of a file come in the order
+/// Makes the rule `Modules.PartOrder`: the parts of a file come in the order
 /// `order`.
 ///
 /// Returns the rule with the setting `order`. A part that is not in the
@@ -112,25 +112,25 @@ pub type InternalCallers {
 /// section line, is between two definitions, or when two definitions share
 /// a line.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/order_in_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/part_order.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{
-///   Imports, PrivateFunctions, PublicFunctions, Types, order_in_file,
+///   Imports, PrivateFunctions, PublicFunctions, Types, part_order,
 /// }
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
-/// /// The standards of a team with the rule `Modules.Order`.
+/// /// The standards of a team with the rule `Modules.PartOrder`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
-///     order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions]),
+///     part_order(order: [Imports, Types, PublicFunctions, PrivateFunctions]),
 ///   )
 /// }
 /// ```
-pub fn order_in_file(order order: List(FilePart)) -> Rule {
+pub fn part_order(order order: List(FilePart)) -> Rule {
   create_rule(
-    name: "Modules.Order",
+    name: "Modules.PartOrder",
     description: "The parts of a file are in the order of `order`.",
     check: OnModules(find_order_problems),
   )
@@ -426,7 +426,7 @@ pub fn no_needless_qualification() -> Rule {
   )
 }
 
-/// Makes the rule `Imports.Forbidden`: the files import no module that
+/// Makes the rule `Imports.ForbiddenImports`: the files import no module that
 /// matches a pattern of `modules`.
 ///
 /// Returns the rule with the setting `modules`: patterns of module names,
@@ -441,7 +441,7 @@ pub fn no_needless_qualification() -> Rule {
 /// import dream_quality/rules/modules.{forbidden_imports}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
 ///
-/// /// The standards of a team with the rule `Imports.Forbidden`.
+/// /// The standards of a team with the rule `Imports.ForbiddenImports`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
 ///   |> add_rule(
@@ -451,14 +451,14 @@ pub fn no_needless_qualification() -> Rule {
 /// ```
 pub fn forbidden_imports(modules modules: List(String)) -> Rule {
   create_rule(
-    name: "Imports.Forbidden",
+    name: "Imports.ForbiddenImports",
     description: "The files import no forbidden module.",
     check: OnModules(find_forbidden_imports),
   )
   |> set_texts(modules_setting(), modules)
 }
 
-/// Makes the rule `Files.Necessary`: a file of the list is not in the
+/// Makes the rule `Files.NecessaryFiles`: a file of the list is not in the
 /// package. A path that ends with `/` is a folder, which must hold a file.
 /// A path with `*` is a pattern, which must match a file.
 ///
@@ -471,8 +471,8 @@ pub fn forbidden_imports(modules modules: List(String)) -> Rule {
 /// ```gleam
 /// import dream_quality/rules/docs.{
 ///   fence_language, guide_contents, guide_example, link_target, link_text,
-///   readme_extra_sections, readme_section_order, readme_sections,
-///   release_note_sections,
+///   readme_extra_section, readme_section_order, readme_missing_section,
+///   release_note_missing_section,
 /// }
 /// import dream_quality/rules/modules.{necessary_files}
 /// import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -486,11 +486,11 @@ pub fn forbidden_imports(modules modules: List(String)) -> Rule {
 ///   |> add_rule(
 ///     necessary_files(["README.md", "LICENSE", "CHANGELOG.md", "docs/guides/"]),
 ///   )
-///   |> add_rule(readme_sections(readme))
-///   |> add_rule(readme_extra_sections(readme))
+///   |> add_rule(readme_missing_section(readme))
+///   |> add_rule(readme_extra_section(readme))
 ///   |> add_rule(readme_section_order(readme))
 ///   |> add_rule(
-///     release_note_sections(["Key Highlights", "What's New", "Upgrading"]),
+///     release_note_missing_section(["Key Highlights", "What's New", "Upgrading"]),
 ///   )
 ///   |> add_rule(fence_language())
 ///   |> add_rule(link_text(["click here", "here", "read more"]))
@@ -501,7 +501,7 @@ pub fn forbidden_imports(modules modules: List(String)) -> Rule {
 /// ```
 pub fn necessary_files(paths: List(String)) -> Rule {
   create_rule(
-    name: "Files.Necessary",
+    name: "Files.NecessaryFiles",
     description: "The package has each file of the list.",
     check: OnTexts(paths: [], find: find_missing_files),
   )

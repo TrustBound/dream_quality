@@ -20,12 +20,12 @@ import dream_quality/rules/docs.{guide_contents, readme_section_order}
 import dream_quality/rules/git.{
   type ForbiddenPaths, FooterNeeded, NeedsScope, blank_line_after_title,
   breaking_change_footer, commit_section_order, commit_sections, commit_title,
-  create_template, create_title_form, empty_commit_sections, forbidden_files,
+  create_template, create_title_form, empty_commit_section, forbidden_files,
   forbidden_files_ignored, pull_request_labels, text_before_sections,
 }
 import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
 import dream_quality/rules/modules.{
-  type FilePart, no_needless_qualification, order_in_file,
+  type FilePart, no_needless_qualification, part_order,
 }
 import dream_quality/rules/names.{
   banned_first_words, banned_words, no_module_prefix,
@@ -202,13 +202,13 @@ pub type TestStandards {
   /// `base_branch` in `check`.
   BranchStandards(root: String, base_branch: String)
   /// The standards of `BaselineStandards`, with the rules of messages
-  /// `Git.TitleForm`, `Git.BranchName` and `Git.EveryKind`.
+  /// `Git.TitleForm`, `Git.BranchPrefix` and `Git.EveryKind`.
   MessageStandards(root: String)
   /// The standards of `BaselineStandards`, with the one rule of messages
   /// `Git.TitleForm`, which reads commits and pull requests.
   TitleStandards(root: String)
   /// The standards of `BaselineStandards`, with the one rule of messages
-  /// `Git.BranchName`, which reads only the name of the branch.
+  /// `Git.BranchPrefix`, which reads only the name of the branch.
   BranchNameStandards(root: String)
   /// The standards of `BaselineStandards`, with the item of the checklist
   /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
@@ -776,7 +776,7 @@ fn create_test_rule(rule: TestRule) -> Rule {
       few_parameters(max_unlabelled:) |> set_name(name)
     NoNeedlessQualification -> no_needless_qualification()
     PullRequestLabels -> pull_request_labels()
-    OrderInFile(order:) -> order_in_file(order:)
+    OrderInFile(order:) -> part_order(order:)
     BothOneToTwo -> both_one_to_two()
     BothOverlap -> both_overlap()
     FirstOneToTwo -> first_one_to_two()
@@ -903,7 +903,7 @@ fn get_standard_commit_standards(root: String) -> Standards {
   )
   |> add_rule(commit_sections(template))
   |> add_rule(commit_section_order(template))
-  |> add_rule(empty_commit_sections(template))
+  |> add_rule(empty_commit_section(template))
   |> add_rule(text_before_sections(template))
   |> add_rule(blank_line_after_title())
   |> add_rule(breaking_change_footer(footer: FooterNeeded))

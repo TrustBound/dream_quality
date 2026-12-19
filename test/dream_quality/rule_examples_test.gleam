@@ -6,11 +6,11 @@ import dream_quality/rules/api.{
   no_function_result, no_hidden_type, no_nil_error, no_text_error, shared_error,
 }
 import dream_quality/rules/code.{
-  LastOnly, banned_calls, bool_fields, bool_prefix, client_place, few_paths,
-  file_lines, function_lines, no_anonymous_logic, no_assert, no_copied_function,
-  no_echo, no_fixed_option, no_fixed_text, no_hidden_unused_parameter,
-  no_kept_capture, no_let_assert, no_paired_options, no_panic, no_todo,
-  set_client_place, written_return_type,
+  LastOnly, banned_calls, bool_prefix, client_place, few_paths, max_bool_fields,
+  max_file_lines, max_function_lines, no_anonymous_logic, no_assert,
+  no_copied_function, no_echo, no_fixed_option, no_fixed_text,
+  no_hidden_unused_parameter, no_kept_capture, no_let_assert, no_paired_options,
+  no_panic, no_todo, set_client_place, written_return_type,
 }
 import dream_quality/rules/docs.{
   constant_doc, constructor_doc, function_doc, function_example, module_doc,
@@ -22,12 +22,12 @@ import dream_quality/rules/hidden_modules.{no_hidden_outside_internal}
 import dream_quality/rules/modules.{
   Imports, OpaqueTypeAccess, OwnPackageOnly, PrivateFunctions, PublicFunctions,
   Types, forbidden_imports, internal_folders, no_internal_attribute,
-  no_module_and_folder, no_needless_qualification, order_in_file,
+  no_module_and_folder, no_needless_qualification, part_order,
   set_internal_callers,
 }
 import dream_quality/rules/names.{
-  banned_first_words, banned_words, listed_verb, name_words, no_get_from_storage,
-  no_property_without_get,
+  banned_first_words, banned_words, listed_verb, max_name_words,
+  no_get_from_storage, no_property_without_get,
 }
 import dream_quality/rules/tests.{
   arrange_act_assert, no_compared_bool, no_hidden_code, no_lost_assertion,
@@ -210,41 +210,41 @@ pub fn tests() -> TestSuite {
       |> be_equal(load_expected("few_paths", 1))
       |> or_fail_with("Expected few_paths.txt with exit code 1")
     }),
-    it("shows the report of the example of Functions.MaxLines", fn() {
+    it("shows the report of the example of Functions.MaxFunctionLines", fn() {
       // Arrange
-      let rule = function_lines(max_lines: 5)
+      let rule = max_function_lines(max_lines: 5)
 
       // Act
       let report =
         get_example_report(
-          "function_lines",
-          files: [#("src/function_lines.gleam", "function_lines.gleam")],
+          "max_function_lines",
+          files: [#("src/max_function_lines.gleam", "max_function_lines.gleam")],
           rule:,
         )
 
       // Assert
       report
       |> should
-      |> be_equal(load_expected("function_lines", 1))
-      |> or_fail_with("Expected function_lines.txt with exit code 1")
+      |> be_equal(load_expected("max_function_lines", 1))
+      |> or_fail_with("Expected max_function_lines.txt with exit code 1")
     }),
-    it("shows the report of the example of Files.MaxLines", fn() {
+    it("shows the report of the example of Files.MaxFileLines", fn() {
       // Arrange
-      let rule = file_lines(max_lines: 12)
+      let rule = max_file_lines(max_lines: 12)
 
       // Act
       let report =
         get_example_report(
-          "file_lines",
-          files: [#("src/file_lines.gleam", "file_lines.gleam")],
+          "max_file_lines",
+          files: [#("src/max_file_lines.gleam", "max_file_lines.gleam")],
           rule:,
         )
 
       // Assert
       report
       |> should
-      |> be_equal(load_expected("file_lines", 1))
-      |> or_fail_with("Expected file_lines.txt with exit code 1")
+      |> be_equal(load_expected("max_file_lines", 1))
+      |> or_fail_with("Expected max_file_lines.txt with exit code 1")
     }),
     it("shows the report of the example of Lint.BannedCalls", fn() {
       // Arrange
@@ -327,21 +327,21 @@ pub fn tests() -> TestSuite {
     }),
     it("shows the report of the example of Types.MaxBoolFields", fn() {
       // Arrange
-      let rule = bool_fields(max_fields: 2)
+      let rule = max_bool_fields(max_fields: 2)
 
       // Act
       let report =
         get_example_report(
-          "bool_fields",
-          files: [#("src/bool_fields.gleam", "bool_fields.gleam")],
+          "max_bool_fields",
+          files: [#("src/max_bool_fields.gleam", "max_bool_fields.gleam")],
           rule:,
         )
 
       // Assert
       report
       |> should
-      |> be_equal(load_expected("bool_fields", 1))
-      |> or_fail_with("Expected bool_fields.txt with exit code 1")
+      |> be_equal(load_expected("max_bool_fields", 1))
+      |> or_fail_with("Expected max_bool_fields.txt with exit code 1")
     }),
     it("shows the report of the example of Types.NoPairedOptions", fn() {
       // Arrange
@@ -573,23 +573,23 @@ pub fn tests() -> TestSuite {
       |> be_equal(load_expected("no_get_from_storage", 1))
       |> or_fail_with("Expected no_get_from_storage.txt with exit code 1")
     }),
-    it("shows the report of the example of Naming.MaxWords", fn() {
+    it("shows the report of the example of Naming.MaxNameWords", fn() {
       // Arrange
-      let rule = name_words(max_words: 3)
+      let rule = max_name_words(max_words: 3)
 
       // Act
       let report =
         get_example_report(
-          "name_words",
-          files: [#("src/name_words.gleam", "name_words.gleam")],
+          "max_name_words",
+          files: [#("src/max_name_words.gleam", "max_name_words.gleam")],
           rule:,
         )
 
       // Assert
       report
       |> should
-      |> be_equal(load_expected("name_words", 1))
-      |> or_fail_with("Expected name_words.txt with exit code 1")
+      |> be_equal(load_expected("max_name_words", 1))
+      |> or_fail_with("Expected max_name_words.txt with exit code 1")
     }),
     it("shows the report of the example of Docs.ModuleDoc", fn() {
       // Arrange
@@ -699,24 +699,24 @@ pub fn tests() -> TestSuite {
       |> be_equal(load_expected("function_example", 1))
       |> or_fail_with("Expected function_example.txt with exit code 1")
     }),
-    it("shows the report of the example of Modules.Order", fn() {
+    it("shows the report of the example of Modules.PartOrder", fn() {
       // Arrange
       let rule =
-        order_in_file(order: [Imports, Types, PublicFunctions, PrivateFunctions])
+        part_order(order: [Imports, Types, PublicFunctions, PrivateFunctions])
 
       // Act
       let report =
         get_example_report(
-          "order_in_file",
-          files: [#("src/order_in_file.gleam", "order_in_file.gleam")],
+          "part_order",
+          files: [#("src/part_order.gleam", "part_order.gleam")],
           rule:,
         )
 
       // Assert
       report
       |> should
-      |> be_equal(load_expected("order_in_file", 1))
-      |> or_fail_with("Expected order_in_file.txt with exit code 1")
+      |> be_equal(load_expected("part_order", 1))
+      |> or_fail_with("Expected part_order.txt with exit code 1")
     }),
     it("shows the report of the example of Modules.NoModuleAndFolder", fn() {
       // Arrange
@@ -785,7 +785,7 @@ pub fn tests() -> TestSuite {
         )
       },
     ),
-    it("shows the report of the example of Imports.Forbidden", fn() {
+    it("shows the report of the example of Imports.ForbiddenImports", fn() {
       // Arrange
       let rule =
         forbidden_imports(modules: ["*/internal/**"])

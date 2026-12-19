@@ -1,4 +1,4 @@
-/// Flagged with `file_lines(max_lines: 12)`: the file has 20 lines.
+/// Flagged with `max_file_lines(max_lines: 12)`: the file has 20 lines.
 pub fn get_price(cents: Int) -> Int {
   cents / 100
 }

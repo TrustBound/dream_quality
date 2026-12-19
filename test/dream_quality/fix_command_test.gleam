@@ -2806,13 +2806,13 @@ money = { path = \"../money\" }
 
       // Act
       let outcome =
-        run_in_vm(arguments: ["fix", "--rule", "Modules.Order"], standards:)
+        run_in_vm(arguments: ["fix", "--rule", "Modules.PartOrder"], standards:)
 
       // Assert
       outcome.output
       |> should
       |> contain_string(
-        "--rule needs a rule name after =, such as --rule=Modules.Order",
+        "--rule needs a rule name after =, such as --rule=Modules.PartOrder",
       )
       |> or_fail_with("Expected --rule with a space to be refused")
     }),
@@ -2827,7 +2827,7 @@ money = { path = \"../money\" }
       outcome.output
       |> should
       |> contain_string(
-        "--rule needs a rule name after =, such as --rule=Modules.Order",
+        "--rule needs a rule name after =, such as --rule=Modules.PartOrder",
       )
       |> or_fail_with("Expected an empty rule name to be refused")
     }),
@@ -2837,7 +2837,7 @@ money = { path = \"../money\" }
 
       // Act
       let outcome =
-        run_in_vm(arguments: ["fix", "--only=Modules.Order"], standards:)
+        run_in_vm(arguments: ["fix", "--only=Modules.PartOrder"], standards:)
 
       // Assert
       outcome.output

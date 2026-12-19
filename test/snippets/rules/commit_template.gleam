@@ -1,6 +1,6 @@
 import dream_quality/rules/git.{
   OptionalScope, commit_section_order, commit_sections, commit_title,
-  create_template, create_title_form, empty_commit_sections, set_free_types,
+  create_template, create_title_form, empty_commit_section, set_free_types,
   text_before_sections,
 }
 import dream_quality/standards.{type Standards, add_rule, create_standards}
@@ -17,6 +17,6 @@ pub fn get_template_standards() -> Standards {
   |> add_rule(commit_title(title))
   |> add_rule(commit_sections(template))
   |> add_rule(commit_section_order(template))
-  |> add_rule(empty_commit_sections(template))
+  |> add_rule(empty_commit_section(template))
   |> add_rule(text_before_sections(template))
 }

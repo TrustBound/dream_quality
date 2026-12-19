@@ -82,7 +82,7 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Modules.InternalFolders`: A hidden module is in the folder of its job.
 - `Modules.HiddenOutsideInternal`: Only the modules under <package>/internal/ are hidden.
 - `Api.NoInternalAttribute`: @internal is only for an item that must stay in the module of an opaque type. `allow` is `opaque`. `callers` is `own`.
-- `Modules.Order`: The parts of a file are in the order of `order`. `order` is `imports; types; public_functions; private_functions`.
+- `Modules.PartOrder`: The parts of a file are in the order of `order`. `order` is `imports; types; public_functions; private_functions`.
 - `Lint.NoErrorDiscard`: A case directly on a call names the reason of each Error.
 - `Lint.NoDroppedError`: No function of gleam/result or gleam/option drops an error of a known type that a call to a public function of the package gives.
 - `Api.NoTextError`: A public Result has an error type, not String.
@@ -113,7 +113,7 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Functions.ClientPlace`: A client is the first parameter, or the last one without a label. `types` is `Connection; Client; Server`. `place` is `last`.
 - `Functions.NoFixedOption`: No Option parameter gets the same kind of value from each call.
 - `Functions.NoFixedText`: No parameter that only picks a branch of a case gets a fixed text from each call.
-- `Imports.Forbidden`: The files import no forbidden module. `modules` is `*/internal; */internal/**`. Only in `test/**`.
+- `Imports.ForbiddenImports`: The files import no forbidden module. `modules` is `*/internal; */internal/**`. Only in `test/**`.
 - `Tests.NoHiddenCode`: A test uses only the public API. Only in `test/**`.
 - `Tests.NoLostAssertion`: No test throws the result of an assertion away. `assertions` is `dream_test/matchers.or_fail_with`.
 - `Tests.NoComparedBool`: No matcher of Bool gets a comparison. `matchers` is `dream_test/matchers.be_true; dream_test/matchers.be_false`. `steps` is `dream_test/matchers.should`.
@@ -143,9 +143,9 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
 - `Git.EmptyCommitSection`: Each section of a commit holds text. `headings` is `## Why This Change Was Made; ## What Was Changed; ## Note to Future Engineer`. `free_types` is empty. `free_type_case` is `exact`.
 - `Git.TextBeforeSections`: The body of a commit starts with a heading of the template. `headings` is `## Why This Change Was Made; ## What Was Changed; ## Note to Future Engineer`. `free_types` is empty. `free_type_case` is `exact`.
 - `Git.BlankLineAfterTitle`: An empty line stands between the title and the body.
-- `Git.BranchName`: A branch name starts with a prefix of the list. `prefixes` is `feature/; fix/; release/`. `base` is `main`.
+- `Git.BranchPrefix`: A branch name starts with a prefix of the list. `prefixes` is `feature/; fix/; release/`. `base` is `main`.
 - `Git.PullRequestLabel`: A pull request has a label.
-- `Files.Necessary`: The package has each file of the list.
+- `Files.NecessaryFiles`: The package has each file of the list.
   - `paths`:
     - `README.md`
     - `LICENSE`
