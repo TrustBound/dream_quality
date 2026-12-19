@@ -10,7 +10,7 @@ import dream_quality.{
 import dream_quality/internal/settings/setting_texts.{find_rule_texts}
 import gleam/list.{key_find, map}
 import gleam/pair.{first}
-import gleam/result.{map_error, replace_error, try}
+import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{join}
 
 /// The choices of a setting: its default and the other texts, each with
@@ -42,7 +42,7 @@ pub fn create_choices_setting(choices: Choices(meaning)) -> TextsSetting {
 /// The meaning of the value that the check of a rule gets, or the unknown
 /// choice. `validate_rules` refuses a rule with an unknown choice, so a
 /// run gets only known ones.
-pub fn read_choice(
+pub fn find_settings_choice(
   settings: Settings,
   choices: Choices(meaning),
 ) -> Result(meaning, UnknownChoice) {
@@ -50,15 +50,17 @@ pub fn read_choice(
 }
 
 /// The meaning of the value that the rule holds, or the problem that
-/// `validate_rules` gives for it, also for a rule without the setting.
+/// `validate_rules` gives for it. A rule without the setting goes on with
+/// no text, and no text is not a choice, so it ends as
+/// `SettingValueUnknown` with `value: []`, never as a default.
 pub fn find_rule_choice(
   rule: Rule,
   choices: Choices(meaning),
 ) -> Result(meaning, RuleProblem) {
   find_rule_texts(rule, choices.name)
-  |> unwrap_or_none
+  |> unwrap([])
   |> find_choice(choices)
-  |> map_error(convert_unknown_choice(_, rule: get_name(rule)))
+  |> map_error(create_setting_problem(_, rule: get_name(rule)))
 }
 
 /// The words of an unknown choice, such as
@@ -85,7 +87,7 @@ fn find_choice(
   ))
 }
 
-fn convert_unknown_choice(
+fn create_setting_problem(
   unknown: UnknownChoice,
   rule rule: String,
 ) -> RuleProblem {
@@ -106,13 +108,4 @@ fn get_one_text(texts: List(String)) -> Result(String, Nil) {
 
 fn format_quoted_text(text: String) -> String {
   "\"" <> text <> "\""
-}
-
-/// The texts of the setting, or none for a rule without it: no text is
-/// not a choice, so the rule gets `SettingValueUnknown` with `value: []`.
-fn unwrap_or_none(found: Result(List(String), Nil)) -> List(String) {
-  case found {
-    Ok(texts) -> texts
-    Error(Nil) -> []
-  }
 }

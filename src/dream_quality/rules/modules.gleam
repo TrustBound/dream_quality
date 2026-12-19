@@ -24,7 +24,7 @@ import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
 import dream_quality/internal/hidden/visibility.{Hidden, Unknown, Visible}
 import dream_quality/internal/settings/choices.{
   type Choices, type UnknownChoice, Choices, create_choices_setting,
-  find_rule_choice, format_unknown_choice, read_choice,
+  find_rule_choice, find_settings_choice, format_unknown_choice,
 }
 import dream_quality/internal/syntax/byte.{get_line_number}
 import dream_quality/internal/syntax/calls.{
@@ -1149,16 +1149,16 @@ fn find_internal_attributes(
   texts: Texts,
   settings settings: Settings,
 ) -> List(Finding) {
-  read_internal_choices(settings)
+  get_allowance_and_callers(settings)
   |> result.map(find_item_findings(files, texts, choices: _))
   |> get_choice_findings
 }
 
-fn read_internal_choices(
+fn get_allowance_and_callers(
   settings: Settings,
 ) -> Result(#(InternalAllowance, InternalCallers), UnknownChoice) {
-  use allow <- try(read_choice(settings, get_allowance_choices()))
-  read_choice(settings, get_callers_choices())
+  use allow <- try(find_settings_choice(settings, get_allowance_choices()))
+  find_settings_choice(settings, get_callers_choices())
   |> result.map(pair.new(allow, _))
 }
 

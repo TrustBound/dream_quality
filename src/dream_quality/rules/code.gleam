@@ -17,7 +17,7 @@ import dream_quality/internal/rule_fixes/echo_removal.{
 }
 import dream_quality/internal/settings/choices.{
   type Choices, type UnknownChoice, Choices, create_choices_setting,
-  find_rule_choice, format_unknown_choice, read_choice,
+  find_rule_choice, find_settings_choice, format_unknown_choice,
 }
 import dream_quality/internal/syntax/byte.{
   count_line_breaks, get_line_number, get_utf8_slice,
@@ -2197,7 +2197,7 @@ fn types_setting() -> TextsSetting {
 }
 
 fn find_client_places(files: Files, settings: Settings) -> List(Finding) {
-  read_choice(settings, get_place_choices())
+  find_settings_choice(settings, get_place_choices())
   |> result.map(find_client_places_in_files(files, settings:, place: _))
   |> get_choice_findings
 }

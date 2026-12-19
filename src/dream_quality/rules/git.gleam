@@ -26,9 +26,8 @@ import dream_quality/internal/messages/title_header.{
 }
 import dream_quality/internal/settings/choices.{
   type Choices, type UnknownChoice, Choices, create_choices_setting,
-  format_unknown_choice, read_choice,
+  find_settings_choice, format_unknown_choice,
 }
-import gleam/bool.{negate}
 import gleam/int.{min, to_string}
 import gleam/list.{
   any, append, contains, drop_while, filter, filter_map, find, flat_map, flatten,
@@ -2075,7 +2074,7 @@ fn find_missing_footers(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
-  read_choice(settings, get_token_case_choices())
+  find_settings_choice(settings, get_token_case_choices())
   |> result.map(find_missing_footers_in_case(message, settings:, token_case: _))
   |> get_choice_findings
 }
@@ -2229,7 +2228,7 @@ fn find_breaking_footer_problems(
   let footers = get_footers(get_body_lines(message))
   case filter_map(footers, create_breaking_case_finding) {
     [] ->
-      read_choice(settings, get_footer_choices())
+      find_settings_choice(settings, get_footer_choices())
       |> result.map(find_missing_breaking_footer(message, footers, footer: _))
       |> get_choice_findings
     case_findings -> case_findings
@@ -2332,11 +2331,14 @@ fn format_first_letter(letter: FirstLetter) -> String {
 }
 
 /// The form that the settings of the rule hold.
-fn read_title_form(settings: Settings) -> Result(TitleForm, UnknownChoice) {
-  use type_case <- try(read_choice(settings, get_type_case_choices()))
-  use scope <- try(read_choice(settings, get_scope_choices()))
-  use breaking_mark <- try(read_choice(settings, get_breaking_mark_choices()))
-  use first_letter <- result.map(read_choice(
+fn get_title_form(settings: Settings) -> Result(TitleForm, UnknownChoice) {
+  use type_case <- try(find_settings_choice(settings, get_type_case_choices()))
+  use scope <- try(find_settings_choice(settings, get_scope_choices()))
+  use breaking_mark <- try(find_settings_choice(
+    settings,
+    get_breaking_mark_choices(),
+  ))
+  use first_letter <- result.map(find_settings_choice(
     settings,
     get_first_letter_choices(),
   ))
@@ -2358,7 +2360,7 @@ fn find_title_problems(
   case is_revert(message) {
     True -> []
     False ->
-      read_title_form(settings)
+      get_title_form(settings)
       |> result.map(check_title(message.title, _))
       |> get_choice_findings
   }
@@ -2682,7 +2684,8 @@ fn find_missing_sections(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
-  needs_template(message, settings)
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
   |> result.map(find_missing_sections_when(message, settings:, needed: _))
   |> get_choice_findings
 }
@@ -2761,17 +2764,12 @@ fn create_section_finding(heading: String) -> MessageFinding {
 }
 
 /// A revert that Git wrote, and a commit of a free type, need no template.
-fn needs_template(
+fn is_template_needed(
   message: Message,
-  settings: Settings,
-) -> Result(Bool, UnknownChoice) {
-  case is_revert(message) {
-    True -> Ok(False)
-    False ->
-      read_choice(settings, get_free_type_case_choices())
-      |> result.map(is_free_type(message.title, settings:, type_case: _))
-      |> result.map(negate)
-  }
+  settings settings: Settings,
+  type_case type_case: LetterCase,
+) -> Bool {
+  !is_revert(message) && !is_free_type(message.title, settings:, type_case:)
 }
 
 fn is_free_type(
@@ -2814,7 +2812,8 @@ fn find_section_order_problems(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
-  needs_template(message, settings)
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
   |> result.map(find_section_order_problems_when(message, settings:, needed: _))
   |> get_choice_findings
 }
@@ -2892,7 +2891,8 @@ fn find_empty_sections(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
-  needs_template(message, settings)
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
   |> result.map(find_empty_sections_when(message, settings:, needed: _))
   |> get_choice_findings
 }
@@ -2966,7 +2966,8 @@ fn find_text_before_sections(
   message: Message,
   settings: Settings,
 ) -> List(MessageFinding) {
-  needs_template(message, settings)
+  find_settings_choice(settings, get_free_type_case_choices())
+  |> result.map(is_template_needed(message, settings:, type_case: _))
   |> result.map(find_text_before_sections_when(message, settings:, needed: _))
   |> get_choice_findings
 }
@@ -3086,10 +3087,13 @@ fn get_path_case_setting() -> TextsSetting {
   create_choices_setting(get_path_case_choices())
 }
 
-fn read_forbidden_paths(
+fn get_forbidden_paths(
   settings: Settings,
 ) -> Result(ForbiddenPaths, UnknownChoice) {
-  use path_case <- result.map(read_choice(settings, get_path_case_choices()))
+  use path_case <- result.map(find_settings_choice(
+    settings,
+    get_path_case_choices(),
+  ))
   ForbiddenPaths(
     patterns: get_texts(settings, get_forbidden_setting()),
     allowed: get_texts(settings, get_allowed_setting()),
@@ -3105,7 +3109,7 @@ fn find_forbidden_files(
   files: RepositoryFiles,
   settings: Settings,
 ) -> List(Finding) {
-  read_forbidden_paths(settings)
+  get_forbidden_paths(settings)
   |> result.map(find_forbidden_in(files, paths: _))
   |> get_repository_choice_findings
 }
@@ -3268,7 +3272,7 @@ fn find_forbidden_not_ignored(
   files: RepositoryFiles,
   settings: Settings,
 ) -> List(Finding) {
-  read_forbidden_paths(settings)
+  get_forbidden_paths(settings)
   |> result.map(find_unignored_in(files, paths: _))
   |> get_repository_choice_findings
 }
