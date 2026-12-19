@@ -11,7 +11,9 @@ import dream_quality.{
 import dream_quality/rules/code.{no_panic}
 import dream_quality/rules/exceptions.{repeated}
 import dream_quality/severity.{Off}
-import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
+import dream_test/matchers.{
+  be_equal, be_ok, contain_string, or_fail_with, should,
+}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
@@ -28,6 +30,7 @@ import fixtures/projects.{
   create_package_with, save_failing_program, start_empty_repository,
   start_repository,
 }
+import fixtures/valid_rules.{create_valid_rules}
 import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
@@ -48,6 +51,7 @@ pub fn tests() -> TestSuite {
         // Assert
         problems
         |> should
+        |> be_ok
         |> be_equal([])
         |> or_fail_with("Expected no problem")
       }),
@@ -61,6 +65,7 @@ pub fn tests() -> TestSuite {
         // Assert
         problems
         |> should
+        |> be_ok
         |> be_equal([
           Problem(
             suggestion: None,
@@ -120,7 +125,8 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let problems = run_rules_on_messages([message], [title_form()])
+        let problems =
+          run_rules_on_messages([message], create_valid_rules([title_form()]))
 
         // Assert
         problems
@@ -146,7 +152,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([message], [title_form() |> set_severity(Off)])
+          run_rules_on_messages(
+            [message],
+            create_valid_rules([title_form() |> set_severity(Off)]),
+          )
 
         // Assert
         problems
@@ -171,7 +180,8 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let problems = run_rules_on_messages([message], [no_todo_line()])
+        let problems =
+          run_rules_on_messages([message], create_valid_rules([no_todo_line()]))
 
         // Assert
         problems
@@ -197,7 +207,8 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let problems = run_rules_on_messages([message], [far_line()])
+        let problems =
+          run_rules_on_messages([message], create_valid_rules([far_line()]))
 
         // Assert
         problems
@@ -224,9 +235,12 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([message], [
-            title_form() |> set_exceptions_allowed(False),
-          ])
+          run_rules_on_messages(
+            [message],
+            create_valid_rules([
+              title_form() |> set_exceptions_allowed(False),
+            ]),
+          )
 
         // Assert
         problems
@@ -256,7 +270,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let problems =
-          run_rules_on_messages([message], [title_form(), repeated()])
+          run_rules_on_messages(
+            [message],
+            create_valid_rules([title_form(), repeated()]),
+          )
 
         // Assert
         problems
@@ -282,7 +299,8 @@ pub fn tests() -> TestSuite {
           )
 
         // Act
-        let problems = run_rules_on_messages([message], [title_form()])
+        let problems =
+          run_rules_on_messages([message], create_valid_rules([title_form()]))
 
         // Assert
         problems
@@ -309,7 +327,7 @@ pub fn tests() -> TestSuite {
         // Assert
         checked
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the examples to pass")
       }),
       it("reports an example of a rule of messages that it does not find", fn() {

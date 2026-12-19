@@ -7,9 +7,10 @@ import dream_quality.{
 import dream_quality/rules/git.{
   AnyCase, MarkForbidden, OptionalScope, UpperLetter,
 }
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{length}
 import gleam/option.{Some}
 import snippets/doc/finding_parts.{get_ending_parts, get_ending_suggestions}
@@ -128,6 +129,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
+        |> be_ok
         |> be_equal([Some(".")])
         |> or_fail_with("Expected the part .")
       }),
@@ -138,6 +140,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
+        |> be_ok
         |> be_equal([Some("fix: add a cart")])
         |> or_fail_with("Expected the title without the full stop")
       }),
@@ -148,6 +151,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
+        |> be_ok
         |> be_equal([])
         |> or_fail_with("Expected no problem")
       }),
@@ -158,6 +162,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
+        |> be_ok
         |> be_equal([])
         |> or_fail_with("Expected no problem")
       }),
@@ -261,7 +266,7 @@ fn run_footer_rule(text: String) -> Int {
         message: create_message(kind: Commit, text:),
       ),
     ],
-    [create_references_rule()],
+    create_valid_rules([create_references_rule()]),
   )
   |> length
 }

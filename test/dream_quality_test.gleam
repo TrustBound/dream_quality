@@ -97,6 +97,7 @@ import dream_quality/text_span_places_test
 import dream_quality/types_check_test
 import dream_quality/types_run_test
 import dream_quality/types_test
+import dream_quality/valid_rules_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
@@ -203,6 +204,7 @@ pub fn main() {
     config_flag_test.tests(),
     root_test.tests(),
     settings_test.tests(),
+    valid_rules_test.tests(),
     snippets_test.tests(),
     standards_document_test.tests(),
     standards_test.tests(),

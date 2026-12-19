@@ -13,6 +13,7 @@ import fixtures/package_files.{
   get_report,
 }
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
+import fixtures/valid_rules.{create_valid_rules}
 import matchers/run_terminal.{run_terminal}
 
 import dream_quality/rules/code.{no_nested_case}
@@ -59,7 +60,8 @@ pub fn tests() -> TestSuite {
           |> append([create_unchecked_file(root, "test/a_test.gleam")])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([tested_module()])).files
 
         // Assert
         outcomes
@@ -81,7 +83,8 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([every_module_rule()])).files
 
         // Assert
         outcomes
@@ -106,7 +109,8 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([every_module_rule()])).files
 
         // Assert
         outcomes
@@ -139,7 +143,10 @@ pub fn tests() -> TestSuite {
 
           // Act
           let outcomes =
-            run_rules_on_package(files, [every_module_rule()]).files
+            run_rules_on_package(
+              files,
+              create_valid_rules([every_module_rule()]),
+            ).files
 
           // Assert
           outcomes
@@ -169,7 +176,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let outcomes =
-          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()]).files
+          run_rules_on_package(
+            files,
+            create_valid_rules([every_module_rule(), ..get_core_rules()]),
+          ).files
 
         // Assert
         outcomes
@@ -193,7 +203,8 @@ pub fn tests() -> TestSuite {
         let each_file = every_module_rule() |> set_input(EachFile)
 
         // Act
-        let outcomes = run_rules_on_package(files, [each_file]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([each_file])).files
 
         // Assert
         outcomes
@@ -224,7 +235,8 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [each_file]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([each_file])).files
 
         // Assert
         outcomes
@@ -244,7 +256,8 @@ pub fn tests() -> TestSuite {
         let together = no_nested_case(max_depth: 1) |> set_input(AllFiles)
 
         // Act
-        let outcomes = run_rules_on_package(files, [together]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([together])).files
 
         // Assert
         outcomes
@@ -270,7 +283,8 @@ pub fn tests() -> TestSuite {
           ])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([tested_module()])).files
 
         // Assert
         outcomes
@@ -292,7 +306,8 @@ pub fn tests() -> TestSuite {
           create_checked_files(root, ["src/a.gleam", "test/a_test.gleam"])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([tested_module()])).files
 
         // Assert
         outcomes
@@ -310,7 +325,8 @@ pub fn tests() -> TestSuite {
         let files = create_checked_files(root, ["src/b.gleam"])
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([tested_module()])).files
 
         // Assert
         outcomes
@@ -333,7 +349,10 @@ pub fn tests() -> TestSuite {
 
           // Act
           let outcomes =
-            run_rules_on_package(files, [tested_module(), unused()]).files
+            run_rules_on_package(
+              files,
+              create_valid_rules([tested_module(), unused()]),
+            ).files
 
           // Assert
           outcomes
@@ -360,7 +379,8 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [tested_module()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([tested_module()])).files
 
         // Assert
         outcomes
@@ -382,7 +402,8 @@ pub fn tests() -> TestSuite {
           let files = [create_unchecked_file(root, "src/a.gleam")]
 
           // Act
-          let outcomes = run_rules_on_package(files, get_core_rules()).files
+          let outcomes =
+            run_rules_on_package(files, create_valid_rules(get_core_rules())).files
 
           // Assert
           outcomes
@@ -403,7 +424,10 @@ pub fn tests() -> TestSuite {
 
         // Act
         let outcomes =
-          run_rules_on_package(files, [every_module_rule(), ..get_core_rules()]).files
+          run_rules_on_package(
+            files,
+            create_valid_rules([every_module_rule(), ..get_core_rules()]),
+          ).files
 
         // Assert
         outcomes
@@ -429,7 +453,8 @@ pub fn tests() -> TestSuite {
         ]
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([every_module_rule()])).files
 
         // Assert
         outcomes
@@ -448,7 +473,8 @@ pub fn tests() -> TestSuite {
         let files = []
 
         // Act
-        let outcomes = run_rules_on_package(files, [every_module_rule()]).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules([every_module_rule()])).files
 
         // Assert
         outcomes
@@ -466,10 +492,12 @@ pub fn tests() -> TestSuite {
         let files = [
           CheckedFile(read_path: path, report_path: path, skipped_rules: []),
         ]
-        let single = run_rules_on_file(path, get_core_rules())
+        let single =
+          run_rules_on_file(path, create_valid_rules(get_core_rules()))
 
         // Act
-        let outcomes = run_rules_on_package(files, get_core_rules()).files
+        let outcomes =
+          run_rules_on_package(files, create_valid_rules(get_core_rules())).files
 
         // Assert
         outcomes
@@ -487,7 +515,8 @@ pub fn tests() -> TestSuite {
         let path = root <> "/src/a.gleam"
 
         // Act
-        let result = run_rules_on_file(path, [every_module_rule()])
+        let result =
+          run_rules_on_file(path, create_valid_rules([every_module_rule()]))
 
         // Assert
         result

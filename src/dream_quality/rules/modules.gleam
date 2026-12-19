@@ -4,13 +4,16 @@
 //// No rule is on until a team adds it to its standards.
 
 import dream_quality.{
-  type File, type Files, type Finding, type Fix, type Rule, type Settings,
-  type Texts, type TextsSetting, AllFiles, OnModules, OnModulesAndTexts, OnTexts,
-  Source, add_fix, create_file_finding, create_finding, create_line_finding,
-  create_rule, create_texts_setting, get_files, get_kind, get_module_name,
-  get_path, get_paths as get_package_paths, get_setting_values, get_source,
-  get_syntax, get_texts, set_allowed_inputs, set_input, set_ordered, set_texts,
+  type File, type Files, type Finding, type Fix, type Rule, type RuleProblem,
+  type Settings, type Texts, type TextsSetting, AllFiles, OnModules,
+  OnModulesAndTexts, OnTexts, SettingValueUnknown, Source, add_fix,
+  create_choice_setting, create_file_finding, create_finding,
+  create_line_finding, create_rule, create_texts_setting, get_files, get_kind,
+  get_module_name, get_name, get_path, get_paths as get_package_paths,
+  get_setting_values, get_source, get_syntax, get_texts, set_allowed_inputs,
+  set_input, set_ordered, set_texts,
 }
+import dream_quality/internal/cli/diagnostics.{get_rule_problem_message}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/fix/file_order.{
   type Placed, Placed, create_order_fix,
@@ -39,12 +42,13 @@ import glance.{
 import gleam/dict.{type Dict, get, upsert}
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, find_map, flat_map, flatten, fold,
-  index_map, key_find, map, reverse, sort, zip,
+  any, append, contains, filter, filter_map, flat_map, flatten, fold, index_map,
+  key_find, map, reverse, sort, zip,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order
-import gleam/result.{is_ok}
+import gleam/pair.{first}
+import gleam/result.{is_ok, partition, replace_error, try}
 import gleam/set.{type Set, from_list, insert}
 import gleam/string.{
   contains as contains_text, drop_end, ends_with, length, split, starts_with,
@@ -245,7 +249,7 @@ pub fn internal_folders() -> Rule {
 /// ```
 pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
   create_rule(
-    name: "Api.NoInternalAttribute",
+    name: internal_rule_name,
     description: "@internal is only for an item that must stay in the module of an opaque type.",
     check: OnModulesAndTexts(
       paths: ["gleam.toml", "src/**/*.erl", "src/**/*.mjs"],
@@ -253,6 +257,7 @@ pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
     ),
   )
   |> set_internal_allowance(allow)
+  |> set_internal_callers(AnyPackage)
 }
 
 /// Sets what `Api.NoInternalAttribute` allows.
@@ -262,7 +267,7 @@ pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
 /// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule}
+/// import dream_quality.{type Rule, type RuleProblem}
 /// import dream_quality/rules/modules.{
 ///   type InternalAllowance, NoInternal, OpaqueTypeAccess, get_internal_allowance,
 ///   no_internal_attribute, set_internal_allowance,
@@ -274,8 +279,8 @@ pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
 ///   |> set_internal_allowance(NoInternal)
 /// }
 ///
-/// /// NoInternal for `create_strict_rule()`.
-/// pub fn get_allowance() -> InternalAllowance {
+/// /// Ok(NoInternal) for `create_strict_rule()`.
+/// pub fn get_allowance() -> Result(InternalAllowance, RuleProblem) {
 ///   get_internal_allowance(create_strict_rule())
 /// }
 /// ```
@@ -293,7 +298,7 @@ pub fn set_internal_allowance(rule: Rule, allow: InternalAllowance) -> Rule {
 /// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule}
+/// import dream_quality.{type Rule, type RuleProblem}
 /// import dream_quality/rules/modules.{
 ///   type InternalAllowance, NoInternal, OpaqueTypeAccess, get_internal_allowance,
 ///   no_internal_attribute, set_internal_allowance,
@@ -305,15 +310,16 @@ pub fn set_internal_allowance(rule: Rule, allow: InternalAllowance) -> Rule {
 ///   |> set_internal_allowance(NoInternal)
 /// }
 ///
-/// /// NoInternal for `create_strict_rule()`.
-/// pub fn get_allowance() -> InternalAllowance {
+/// /// Ok(NoInternal) for `create_strict_rule()`.
+/// pub fn get_allowance() -> Result(InternalAllowance, RuleProblem) {
 ///   get_internal_allowance(create_strict_rule())
 /// }
 /// ```
-pub fn get_internal_allowance(rule: Rule) -> InternalAllowance {
+pub fn get_internal_allowance(
+  rule: Rule,
+) -> Result(InternalAllowance, RuleProblem) {
   get_rule_texts(rule, get_allowance_setting())
-  |> result.map(parse_allowance)
-  |> result.unwrap(OpaqueTypeAccess)
+  |> find_allowance(rule: get_name(rule))
 }
 
 /// Sets who calls the `@internal` items, for `Api.NoInternalAttribute`.
@@ -325,7 +331,7 @@ pub fn get_internal_allowance(rule: Rule) -> InternalAllowance {
 /// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule}
+/// import dream_quality.{type Rule, type RuleProblem}
 /// import dream_quality/rules/modules.{
 ///   type InternalCallers, OpaqueTypeAccess, OwnPackageOnly, get_internal_callers,
 ///   no_internal_attribute, set_internal_callers,
@@ -338,9 +344,9 @@ pub fn get_internal_allowance(rule: Rule) -> InternalAllowance {
 ///   |> set_internal_callers(OwnPackageOnly)
 /// }
 ///
-/// /// OwnPackageOnly for `create_own_rule()`, and AnyPackage for a rule
-/// /// that kept the default.
-/// pub fn get_callers() -> InternalCallers {
+/// /// Ok(OwnPackageOnly) for `create_own_rule()`, and Ok(AnyPackage) for a
+/// /// rule that kept the default.
+/// pub fn get_callers() -> Result(InternalCallers, RuleProblem) {
 ///   get_internal_callers(create_own_rule())
 /// }
 /// ```
@@ -358,7 +364,7 @@ pub fn set_internal_callers(rule: Rule, callers: InternalCallers) -> Rule {
 /// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule}
+/// import dream_quality.{type Rule, type RuleProblem}
 /// import dream_quality/rules/modules.{
 ///   type InternalCallers, OpaqueTypeAccess, OwnPackageOnly, get_internal_callers,
 ///   no_internal_attribute, set_internal_callers,
@@ -371,16 +377,17 @@ pub fn set_internal_callers(rule: Rule, callers: InternalCallers) -> Rule {
 ///   |> set_internal_callers(OwnPackageOnly)
 /// }
 ///
-/// /// OwnPackageOnly for `create_own_rule()`, and AnyPackage for a rule
-/// /// that kept the default.
-/// pub fn get_callers() -> InternalCallers {
+/// /// Ok(OwnPackageOnly) for `create_own_rule()`, and Ok(AnyPackage) for a
+/// /// rule that kept the default.
+/// pub fn get_callers() -> Result(InternalCallers, RuleProblem) {
 ///   get_internal_callers(create_own_rule())
 /// }
 /// ```
-pub fn get_internal_callers(rule: Rule) -> InternalCallers {
+pub fn get_internal_callers(
+  rule: Rule,
+) -> Result(InternalCallers, RuleProblem) {
   get_rule_texts(rule, get_callers_setting())
-  |> result.map(parse_callers)
-  |> result.unwrap(AnyPackage)
+  |> find_callers(rule: get_name(rule))
 }
 
 /// Makes the rule `Imports.NoNeedlessQualification`: a name from another
@@ -876,6 +883,8 @@ fn add_to_aliases(found: Option(Set(String)), alias: String) -> Set(String) {
 }
 
 /// The names that each Gleam module has without an import.
+const internal_rule_name = "Api.NoInternalAttribute"
+
 const prelude_names = [
   "Ok", "Error", "True", "False", "Nil", "Int", "Float", "String", "Bool",
   "List", "Result", "BitArray", "UtfCodepoint",
@@ -1092,19 +1101,48 @@ fn drop_folder_end(path: String) -> String {
 }
 
 fn get_allowance_setting() -> TextsSetting {
-  create_texts_setting(
+  create_choice_setting(
     name: "allow",
     description: "The @internal items that have a reason: none, or opaque for those that build or read an opaque type of their module.",
-    default: ["opaque"],
+    default: first(get_allowance_default()),
+    others: map(get_allowance_others(), first),
   )
 }
 
 fn get_callers_setting() -> TextsSetting {
-  create_texts_setting(
+  create_choice_setting(
     name: "callers",
     description: "Who calls the @internal items: any for any package, own for the package itself.",
-    default: ["any"],
+    default: first(get_callers_default()),
+    others: map(get_callers_others(), first),
   )
+}
+
+/// Each text of the setting allow and the allowance that it means. The
+/// setting, its check and `get_internal_allowance` read this one list.
+fn get_allowance_choices() -> List(#(String, InternalAllowance)) {
+  [get_allowance_default(), ..get_allowance_others()]
+}
+
+fn get_allowance_default() -> #(String, InternalAllowance) {
+  #("opaque", OpaqueTypeAccess)
+}
+
+fn get_allowance_others() -> List(#(String, InternalAllowance)) {
+  [#("none", NoInternal)]
+}
+
+/// Each text of the setting callers and the callers that it means.
+fn get_callers_choices() -> List(#(String, InternalCallers)) {
+  [get_callers_default(), ..get_callers_others()]
+}
+
+fn get_callers_default() -> #(String, InternalCallers) {
+  #("any", AnyPackage)
+}
+
+fn get_callers_others() -> List(#(String, InternalCallers)) {
+  [#("own", OwnPackageOnly)]
 }
 
 fn format_allowance(allow: InternalAllowance) -> String {
@@ -1114,14 +1152,13 @@ fn format_allowance(allow: InternalAllowance) -> String {
   }
 }
 
-/// The allowance of the texts that `format_allowance` wrote. Only
-/// `set_internal_allowance` can set the setting, so other texts do not
-/// come.
-fn parse_allowance(texts: List(String)) -> InternalAllowance {
-  case texts {
-    ["none"] -> NoInternal
-    _ -> OpaqueTypeAccess
-  }
+/// The allowance that the texts of the setting allow name, or the problem
+/// of a value that is not one of its choices.
+fn find_allowance(
+  texts: List(String),
+  rule rule: String,
+) -> Result(InternalAllowance, RuleProblem) {
+  find_choice(texts, choices: get_allowance_choices(), rule:, setting: "allow")
 }
 
 fn format_callers(callers: InternalCallers) -> String {
@@ -1131,32 +1168,85 @@ fn format_callers(callers: InternalCallers) -> String {
   }
 }
 
-/// The callers of the texts that `format_callers` wrote.
-fn parse_callers(texts: List(String)) -> InternalCallers {
+/// The callers that the texts of the setting callers name, or the problem
+/// of a value that is not one of its choices.
+fn find_callers(
+  texts: List(String),
+  rule rule: String,
+) -> Result(InternalCallers, RuleProblem) {
+  find_choice(texts, choices: get_callers_choices(), rule:, setting: "callers")
+}
+
+/// The meaning of the one text of a setting of choices, from its list of
+/// choices. Any other value is `SettingValueUnknown`, the problem that
+/// `validate_rules` gives for it.
+fn find_choice(
+  texts: List(String),
+  choices choices: List(#(String, a)),
+  rule rule: String,
+  setting setting: String,
+) -> Result(a, RuleProblem) {
+  get_one_text(texts)
+  |> try(key_find(choices, _))
+  |> replace_error(SettingValueUnknown(
+    rule:,
+    setting:,
+    value: texts,
+    allowed: map(choices, first),
+  ))
+}
+
+fn get_one_text(texts: List(String)) -> Result(String, Nil) {
   case texts {
-    ["own"] -> OwnPackageOnly
-    _ -> AnyPackage
+    [text] -> Ok(text)
+    [] | [_, _, ..] -> Error(Nil)
   }
 }
 
-/// The texts of a setting that the rule holds.
-fn get_rule_texts(
-  rule: Rule,
-  setting: TextsSetting,
-) -> Result(List(String), Nil) {
+/// The texts of a setting that the rule holds, none when it holds none.
+fn get_rule_texts(rule: Rule, setting: TextsSetting) -> List(String) {
   get_setting_values(rule)
-  |> find_map(get_setting_texts(_, setting))
+  |> filter_map(get_setting_texts(_, setting))
+  |> flatten
 }
 
+/// The problems of the items with @internal. A run gets settings that
+/// `validate_rules` checked, the command line and `sample.run_rule` the
+/// same way, so each choice is known; a value that is not still becomes
+/// one finding with the words of the validation, never a default.
 fn find_internal_attributes(
   files: Files,
   texts: Texts,
   settings settings: Settings,
 ) -> List(Finding) {
-  let allow = parse_allowance(get_texts(settings, get_allowance_setting()))
-  let callers = parse_callers(get_texts(settings, get_callers_setting()))
+  let #(choices, problems) = partition([find_internal_choices(settings)])
+  append(
+    flat_map(choices, find_item_findings(files, texts, choices: _)),
+    problems
+      |> map(get_rule_problem_message)
+      |> map(create_file_finding("gleam.toml", message: _)),
+  )
+}
+
+fn find_internal_choices(
+  settings: Settings,
+) -> Result(#(InternalAllowance, InternalCallers), RuleProblem) {
+  let rule = internal_rule_name
+  use allow <- try(find_allowance(
+    get_texts(settings, get_allowance_setting()),
+    rule:,
+  ))
+  find_callers(get_texts(settings, get_callers_setting()), rule:)
+  |> result.map(pair.new(allow, _))
+}
+
+fn find_item_findings(
+  files: Files,
+  texts: Texts,
+  choices choices: #(InternalAllowance, InternalCallers),
+) -> List(Finding) {
   get_item_facts(files, texts)
-  |> flat_map(find_item_problems(_, allow:, callers:))
+  |> flat_map(find_item_problems(_, allow: choices.0, callers: choices.1))
 }
 
 fn find_item_problems(

@@ -4,6 +4,7 @@ import dream_quality.{
   type FileOutcome, type PackageFile, type Problem, type Rule, run_rules_on_file,
   run_rules_on_package,
 }
+import fixtures/valid_rules.{create_valid_rules}
 
 import dream_errors.{get_message}
 import fixtures/rule_sets.{get_core_rules}
@@ -22,7 +23,7 @@ pub fn get_rule(problem: Problem) -> String {
 /// The rule of each problem of the file, or the error when it cannot be
 /// checked.
 pub fn get_rule_names(path: String, rules: List(Rule)) -> List(String) {
-  case run_rules_on_file(path, rules) {
+  case run_rules_on_file(path, create_valid_rules(rules)) {
     Ok(report) -> map(report.problems, get_rule)
     Error(error) -> [get_message(error)]
   }
@@ -33,7 +34,10 @@ pub fn get_package_rule_names(
   files: List(PackageFile),
   rules: List(Rule),
 ) -> List(List(String)) {
-  map(run_rules_on_package(files, rules).files, get_outcome_rule_names)
+  map(
+    run_rules_on_package(files, create_valid_rules(rules)).files,
+    get_outcome_rule_names,
+  )
 }
 
 /// The rule of each problem of the outcome, or its error.

@@ -9,7 +9,9 @@ import dream_quality.{
 }
 import dream_quality/rules/modules.{OpaqueTypeAccess, no_internal_attribute}
 import dream_quality/standards.{add_rule, create_standards, set_root}
-import dream_test/matchers.{be_equal, contain_string, or_fail_with, should}
+import dream_test/matchers.{
+  be_equal, be_ok, contain_string, or_fail_with, should,
+}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/projects.{create_package_with}
@@ -38,7 +40,7 @@ pub fn tests() -> TestSuite {
       // Assert
       checked
       |> should
-      |> be_equal(Ok(Nil))
+      |> be_ok
       |> or_fail_with("Expected the examples to pass")
     }),
     it("reports a bad example that the rule does not find", fn() {

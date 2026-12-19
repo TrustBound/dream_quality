@@ -287,12 +287,13 @@ A rule of messages reads the text that Git and the pull request give, not the fi
 ```gleam
 import dream_quality.{
   type Message, type MessageFinding, type MessageKind, type Problem, type Rule,
-  type Settings, BranchName, Message, NothingBelowTitle, OnMessages,
-  SourceMessage, create_message_finding, create_rule, get_message_kinds,
-  no_comments, run_rules_on_messages,
+  type RuleProblem, type Settings, BranchName, Message, NothingBelowTitle,
+  OnMessages, SourceMessage, create_message_finding, create_rule,
+  get_message_kinds, no_comments, run_rules_on_messages, validate_rules,
 }
 import gleam/list.{any}
 import gleam/option.{None}
+import gleam/result.{map}
 import gleam/string.{starts_with}
 
 /// Reports a branch whose name does not start with `feature/` or `fix/`.
@@ -310,7 +311,7 @@ pub fn get_branch_kinds() -> List(MessageKind) {
 }
 
 /// The problems of the rule for the name of a branch.
-pub fn check_branch(name: String) -> List(Problem) {
+pub fn check_branch(name: String) -> Result(List(Problem), List(RuleProblem)) {
   let message =
     Message(
       kind: BranchName,
@@ -321,9 +322,11 @@ pub fn check_branch(name: String) -> List(Problem) {
       comments: no_comments,
       below_title: NothingBelowTitle,
     )
-  run_rules_on_messages([SourceMessage(place: "branch " <> name, message:)], [
-    branch_name(),
-  ])
+  use rules <- map(validate_rules([branch_name()]))
+  run_rules_on_messages(
+    [SourceMessage(place: "branch " <> name, message:)],
+    rules,
+  )
 }
 
 fn find_wrong_branch(
@@ -572,6 +575,7 @@ With no `AllFiles` rule on, the command reads only the files that it reports on.
 ## Common pitfalls
 
 - **A bad name stops the run.** The name must have the form `Department.Name`: two parts or more, split by dots, each made of letters, digits and `_`. A `nolint` comment must be able to name the rule. A name that breaks these rules stops the run with exit code 2.
+- **A run takes `ValidRules`.** Every function that runs rules takes the value that `validate_rules` gives, so a rule with a problem cannot run. Check the rules one time, and pass the value to each run.
 - **`run_rules_on_file` and your standards.** It runs only the rules that you give it, with their settings. It does not read your standards module, and it does not add the four rules of the exceptions. The command line reads your standards.
 - **A check that expects one file.** A check gets a list, also for `EachFile`. Read the list with `get_files`.
 - **A forgotten `set_allowed_inputs`.** Without it, a team can run an `AllFiles` rule with `EachFile`. The check then sees one file at a time and gives wrong answers.

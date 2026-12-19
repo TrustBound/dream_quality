@@ -49,6 +49,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `internal_modules`, `dependencies`, `dev-dependencies` or
   `dev_dependencies`: "the rule cannot read gleam.toml, so it cannot
   check it", with the key. Before, each rule passed the file.
+- `validate_rules` and `standards.validate_standards` return `ValidRules`
+  when the rules can run, in place of `Nil`. Each function that runs rules
+  takes `ValidRules` in place of `List(Rule)`: `run_rules_on_file`,
+  `run_rules_on_file_at`, `run_rules_on_package`, `run_rules_on_sources`,
+  `run_typed_rules_on_package`, `run_typed_rules_on_sources`,
+  `run_rules_on_messages` and `run_rules_on_repository`. Only
+  `validate_rules` makes the value, so no run starts with a rule that has a
+  problem. Before, these functions ran rules that were never checked.
+- `standards.validate_standards` checks every rule that the run gets, the
+  two rules of the checklist boxes too. Before, it checked only the rules
+  that `add_rule` gave, and the run used the rules of the boxes unchecked.
+- `modules.get_internal_allowance` and `modules.get_internal_callers`
+  return `Result(_, RuleProblem)`: the `SettingValueUnknown` of a value
+  that is not a choice, or of a rule without the setting. Before, they
+  gave `OpaqueTypeAccess` and `AnyPackage` for any other text.
+- `Api.NoInternalAttribute` holds its settings `allow` and `callers` as
+  settings of choices, and `validate_rules` refuses any other value, also
+  one that a team set by the name of the setting with `set_texts`. Before,
+  the rule ran with the default for a misspelled value.
+- `set_texts` keeps the kind of the setting that the rule holds under the
+  name, so a value set by the name is checked as the rule declared it.
 
 ### Added
 - `Naming.ListedVerb`, from `listed_verb(verbs:, named_types:)`: each
@@ -64,6 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not count, and neither does a function whose first parameter has the
   type that it gives, such as `set_why`. Type aliases, types of other
   packages, renamed imports and type variables are left to a reader.
+- `ValidRules`, with `get_valid_rules` to read the rules of a run and
+  `set_rules_off` to turn rules off and keep the value valid.
+- `create_choice_setting`, a setting that holds one text of a fixed list,
+  and the `RuleProblem` `SettingValueUnknown` for a value that is not one
+  of its choices.
 - The code of Dream Quality follows the Dream rule set of
   `dream_standards`. The public functions of the API for rules of messages
   and of the Git rules have a doc example each, from a tested snippet.

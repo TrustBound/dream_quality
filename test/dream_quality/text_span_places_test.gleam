@@ -13,6 +13,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/sample_checks.{get_mismatch_text}
 import fixtures/text_rules_words.{get_error_cause}
+import fixtures/valid_rules.{create_valid_rules}
 import glance.{Span}
 import gleam/list.{map}
 import gleam/option.{None, Some}
@@ -127,7 +128,10 @@ pub fn tests() -> TestSuite {
 
       // Act
       let causes =
-        run_rules_on_sources(files, [span_rule(start: 1, end: 2)])
+        run_rules_on_sources(
+          files,
+          create_valid_rules([span_rule(start: 1, end: 2)]),
+        )
         |> map(get_error_cause)
 
       // Assert
@@ -148,7 +152,7 @@ pub fn tests() -> TestSuite {
 
 fn run_span(source: String, start start: Int, end end: Int) {
   [SourceFile(path: "README.md", source:, skipped_rules: [])]
-  |> run_rules_on_sources([span_rule(start:, end:)])
+  |> run_rules_on_sources(create_valid_rules([span_rule(start:, end:)]))
   |> map(get_error_cause)
 }
 

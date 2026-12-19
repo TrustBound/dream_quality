@@ -4,8 +4,8 @@
 //// whole title, repaired, for the person to copy.
 
 import dream_quality.{
-  type PatternFault, type Problem, type Rule, type RuleProblem, Commit,
-  EmptyBraces, InvalidPattern, Message, NestedBraces, NothingBelowTitle,
+  type PatternFault, type Problem, type Rule, type RuleProblem, type ValidRules,
+  Commit, EmptyBraces, InvalidPattern, Message, NestedBraces, NothingBelowTitle,
   SourceMessage, UnclosedBrace, UnknownName, UnopenedBrace, get_suggestion,
   no_comments, run_rules_on_messages, validate_rules,
 }
@@ -18,11 +18,12 @@ import dream_quality/rules/git.{
 }
 import dream_quality/sample.{create_sample, run_rule}
 import dream_quality/standards.{get_rules}
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_ok, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/message_rules.{get_message, get_place}
 import fixtures/sample_checks.{get_mismatch_text}
+import fixtures/valid_rules.{create_valid_rules}
 import gleam/int.{to_string}
 import gleam/list.{first, map}
 import gleam/option.{type Option, None, Some}
@@ -1841,7 +1842,7 @@ pub fn tests() -> TestSuite {
         // Assert
         result
         |> should
-        |> be_equal(Ok(Nil))
+        |> be_ok
         |> or_fail_with("Expected the problem of the standards")
       }),
       it("refuses a brace that does not close, with its column", fn() {
@@ -1914,9 +1915,12 @@ fn run_title(title: String, form: TitleForm) -> List(Problem) {
       comments: no_comments,
       below_title: NothingBelowTitle,
     )
-  run_rules_on_messages([SourceMessage(place: "message", message:)], [
-    commit_title(form),
-  ])
+  run_rules_on_messages(
+    [SourceMessage(place: "message", message:)],
+    create_valid_rules([
+      commit_title(form),
+    ]),
+  )
 }
 
 fn check_scope_pattern(scope: String, pattern: String) -> List(String) {
@@ -1927,7 +1931,7 @@ fn check_scope_pattern(scope: String, pattern: String) -> List(String) {
   )
 }
 
-fn validate_pattern(pattern: String) -> Result(Nil, List(RuleProblem)) {
+fn validate_pattern(pattern: String) -> Result(ValidRules, List(RuleProblem)) {
   validate_rules([
     commit_title(
       create_title_form(types: ["fix"], scope: NeedsScope)
@@ -1961,7 +1965,10 @@ fn check_with_rules(title: String, rules: List(Rule)) -> List(String) {
       comments: no_comments,
       below_title: NothingBelowTitle,
     )
-  run_rules_on_messages([SourceMessage(place: "message", message:)], rules)
+  run_rules_on_messages(
+    [SourceMessage(place: "message", message:)],
+    create_valid_rules(rules),
+  )
   |> map(fn(problem) {
     to_string(get_place(problem).0) <> ": " <> get_message(problem)
   })
@@ -1979,9 +1986,10 @@ fn suggest_with(title: String, rule: Rule) -> Option(String) {
       below_title: NothingBelowTitle,
     )
   case
-    first(
-      run_rules_on_messages([SourceMessage(place: "message", message:)], [rule]),
-    )
+    first(run_rules_on_messages(
+      [SourceMessage(place: "message", message:)],
+      create_valid_rules([rule]),
+    ))
   {
     Ok(problem) -> get_suggestion(problem)
     Error(Nil) -> None

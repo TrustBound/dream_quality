@@ -281,6 +281,8 @@ fn find_in_lines(
 }
 ```
 
+A setting that holds one choice from a fixed list, such as who calls an item, uses `create_choice_setting`. `validate_rules` refuses a value that is not one of its choices with `SettingValueUnknown`, so the check of the rule reads only known texts.
+
 ## Test the package
 
 Test each rule with the test kit of Dream Quality, as [the testing guide](testing-rules.md) shows. The kit also runs a rule of `OnTexts`: give the sample the path of the file, such as `create_sample(path: "LICENCE", source: "MIT License\n")`. Expect a problem about a whole file with `create_expected_file_problem(path:, message:)`.
