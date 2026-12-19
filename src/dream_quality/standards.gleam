@@ -1321,15 +1321,19 @@ pub fn get_checklist_template(standards: Standards) -> String {
 /// Adds an exception for a whole file, for a file that cannot hold a
 /// `nolint` comment.
 ///
-/// Returns the standards with the exception. It covers each problem of the
-/// rule in the file at `file`, relative to the root of the package, and
-/// the run lists each covered problem with the reason, as it does for a
-/// comment. When the rule runs on the file and finds nothing, the
-/// exception is a problem of `Exceptions.Unused` on line 1 of the file.
+/// Returns the standards with the exception. `rule` is the rule value, the
+/// same value that `add_rule` takes, so a misspelt rule does not compile.
+/// The exception covers each problem of the rule in the file at `file`,
+/// relative to the root of the package, and the run lists each covered
+/// problem with the reason, as it does for a comment. When the rule runs on
+/// the file and finds nothing, the exception is a problem of
+/// `Exceptions.Unused` on line 1 of the file.
+///
 /// `validate_standards` refuses an exception for a rule that the standards
-/// do not have, a rule that allows no exception, an empty reason, a path
-/// that is not relative to the root, and a second exception for the same
-/// rule and file.
+/// do not have, with `ExceptionForUnknownRule`: the compiler cannot see
+/// that the rule was added. It also refuses a rule that allows no
+/// exception, an empty reason, a path that is not relative to the root,
+/// and a second exception for the same rule and file.
 ///
 /// ### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -1341,12 +1345,14 @@ pub fn get_checklist_template(standards: Standards) -> String {
 /// }
 ///
 /// /// Standards with an exception for a file that a tool writes again from a
-/// /// grammar, so a comment in it does not stay.
+/// /// grammar, so a comment in it does not stay. The rule is made one time,
+/// /// and the same value is added and excepted.
 /// pub fn get_generated_standards() -> Standards {
+///   let nested_case = no_nested_case(max_depth: 1)
 ///   create_standards()
-///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(nested_case)
 ///   |> add_exception(
-///     "Lint.NoNestedCase",
+///     nested_case,
 ///     file: "src/shop/generated/parser.gleam",
 ///     reason: "a tool writes this file from the grammar",
 ///   )
@@ -1357,16 +1363,49 @@ pub fn get_checklist_template(standards: Standards) -> String {
 ///   get_file_exceptions(get_generated_standards())
 /// }
 /// ```
+///
+/// ### An exception in a ready rule set <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception_rule_set.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{type Rule}
+/// import dream_quality/rules/code.{no_nested_case}
+/// import dream_quality/standards.{
+///   type Standards, add_exception, add_rule, create_standards,
+/// }
+///
+/// /// The rule of the rule set of the shop for nested cases. A rule set gives
+/// /// each of its rules as a function, so a team can name the rule again.
+/// pub fn nested_case() -> Rule {
+///   no_nested_case(max_depth: 1)
+/// }
+///
+/// /// The ready rule set of the shop.
+/// pub fn create_shop_standards() -> Standards {
+///   create_standards()
+///   |> add_rule(nested_case())
+/// }
+///
+/// /// The rule set of the shop, with an exception for a file that a tool
+/// /// writes.
+/// pub fn get_parser_standards() -> Standards {
+///   create_shop_standards()
+///   |> add_exception(
+///     nested_case(),
+///     file: "src/shop/generated/parser.gleam",
+///     reason: "a tool writes this file from the grammar",
+///   )
+/// }
+/// ```
 pub fn add_exception(
   standards: Standards,
-  rule: String,
+  rule: Rule,
   file path: String,
   reason reason: String,
 ) -> Standards {
   Standards(
     ..standards,
     file_exceptions: append(standards.file_exceptions, [
-      FileException(rule:, path:, reason:),
+      FileException(rule: get_name(rule), path:, reason:),
     ]),
   )
 }
@@ -1385,12 +1424,14 @@ pub fn add_exception(
 /// }
 ///
 /// /// Standards with an exception for a file that a tool writes again from a
-/// /// grammar, so a comment in it does not stay.
+/// /// grammar, so a comment in it does not stay. The rule is made one time,
+/// /// and the same value is added and excepted.
 /// pub fn get_generated_standards() -> Standards {
+///   let nested_case = no_nested_case(max_depth: 1)
 ///   create_standards()
-///   |> add_rule(no_nested_case(max_depth: 1))
+///   |> add_rule(nested_case)
 ///   |> add_exception(
-///     "Lint.NoNestedCase",
+///     nested_case,
 ///     file: "src/shop/generated/parser.gleam",
 ///     reason: "a tool writes this file from the grammar",
 ///   )

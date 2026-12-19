@@ -652,9 +652,11 @@ pub type RuleProblem {
     /// The path of the example.
     path: String,
   )
-  /// `add_exception` names a rule that the standards do not have.
+  /// `add_exception` got a rule that the standards do not have. The
+  /// compiler cannot stop this one: it sees the rule value, not whether
+  /// `add_rule` added it.
   ExceptionForUnknownRule(
-    /// The name that the exception got.
+    /// The name of the rule that the exception got.
     rule: String,
     /// The path of the file of the exception.
     path: String,

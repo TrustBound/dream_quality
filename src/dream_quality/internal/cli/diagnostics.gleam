@@ -157,7 +157,7 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> path
       <> " names "
       <> rule
-      <> ", which is not a rule of the standards: correct the name, or remove the exception"
+      <> ", which is not a rule of the standards: add the rule with add_rule, or remove the exception"
     ExceptionNotAllowed(rule:, path:) ->
       rule
       <> " allows no exception, so add_exception for "

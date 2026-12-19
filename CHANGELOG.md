@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- Breaking: `add_exception(standards, rule, file:, reason:)` takes the
+  rule value, the same value that `add_rule` takes, in place of its name
+  as text. A misspelt rule no longer compiles. `validate_standards` still
+  refuses, with `ExceptionForUnknownRule`, a rule that the standards do
+  not have. Its message now says to add the rule with `add_rule`, or to
+  remove the exception.
 - Breaking: 11 rule functions are named after their rule, and 7 rules
   have a name that stands alone. The functions: `function_lines` is
   `max_function_lines`, `file_lines` is `max_file_lines`, `bool_fields`
@@ -584,8 +590,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not before a definition covers nothing, and `Exceptions.Unused` reports
   it. A second exception for a rule that covers a line of the first is a
   problem of `Exceptions.Repeated`.
-- `standards.add_exception(rule, file:, reason:)` gives a whole file an
-  exception in the standards, for a file that cannot hold a comment.
+- `standards.add_exception(rule, file:, reason:)`, with the rule value,
+  gives a whole file an exception in the standards, for a file that cannot hold a comment.
   `get_file_exceptions` reads them. `validate_standards` refuses an
   unknown rule, an empty reason, a path outside the root and a repeat.
   `Exceptions.Unused` reports an exception for a file that the package

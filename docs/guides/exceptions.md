@@ -106,7 +106,7 @@ A rule that reads texts can have exceptions in the text too, with the comment fo
 
 ## A file that cannot hold a comment
 
-Some files cannot hold a `nolint` comment: a file in a format with no comments, or a file that a tool writes again, so a comment in it does not stay. Give the exception in the standards with `add_exception(rule, file:, reason:)` from `dream_quality/standards`. The path is relative to the root of the package.
+Some files cannot hold a `nolint` comment: a file in a format with no comments, or a file that a tool writes again, so a comment in it does not stay. Give the exception in the standards with `add_exception(rule, file:, reason:)` from `dream_quality/standards`, where `rule` is the rule value. The path is relative to the root of the package.
 
 ### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
@@ -118,12 +118,14 @@ import dream_quality/standards.{
 }
 
 /// Standards with an exception for a file that a tool writes again from a
-/// grammar, so a comment in it does not stay.
+/// grammar, so a comment in it does not stay. The rule is made one time,
+/// and the same value is added and excepted.
 pub fn get_generated_standards() -> Standards {
+  let nested_case = no_nested_case(max_depth: 1)
   create_standards()
-  |> add_rule(no_nested_case(max_depth: 1))
+  |> add_rule(nested_case)
   |> add_exception(
-    "Lint.NoNestedCase",
+    nested_case,
     file: "src/shop/generated/parser.gleam",
     reason: "a tool writes this file from the grammar",
   )
@@ -134,6 +136,43 @@ pub fn get_generated_exceptions() -> List(FileException) {
   get_file_exceptions(get_generated_standards())
 }
 ```
+
+`add_exception` takes the rule value, the same value that `add_rule` takes. Make the rule one time, and give that value to both, so a rule that is misspelt does not compile. A rule set that gives its rules as functions works the same way: call the function again.
+
+### An exception in a ready rule set <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception_rule_set.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+import dream_quality.{type Rule}
+import dream_quality/rules/code.{no_nested_case}
+import dream_quality/standards.{
+  type Standards, add_exception, add_rule, create_standards,
+}
+
+/// The rule of the rule set of the shop for nested cases. A rule set gives
+/// each of its rules as a function, so a team can name the rule again.
+pub fn nested_case() -> Rule {
+  no_nested_case(max_depth: 1)
+}
+
+/// The ready rule set of the shop.
+pub fn create_shop_standards() -> Standards {
+  create_standards()
+  |> add_rule(nested_case())
+}
+
+/// The rule set of the shop, with an exception for a file that a tool
+/// writes.
+pub fn get_parser_standards() -> Standards {
+  create_shop_standards()
+  |> add_exception(
+    nested_case(),
+    file: "src/shop/generated/parser.gleam",
+    reason: "a tool writes this file from the grammar",
+  )
+}
+```
+
+The value tells the run which rule to except: the run matches it by the name of the rule. `validate_standards` refuses an exception for a rule that the standards do not have, with exit code 2, because the compiler cannot see that the rule was added.
 
 The exception covers each problem of the rule in the file, as `nolint-file:` does. `--exceptions` lists each covered problem with the reason of the standards, and `fix` makes no fix for it.
 
