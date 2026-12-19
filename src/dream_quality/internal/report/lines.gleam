@@ -31,6 +31,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some, from_result, then, unwrap}
 import gleam/order.{type Order}
+import gleam/pair
 import gleam/string.{compare, join, replace, split, trim_end}
 
 /// The problems of one rule, in the order of the result.
@@ -359,7 +360,7 @@ fn format_rule_settings(ran: RuleResult, changes: List(RuleChange)) -> String {
     Error(Nil) -> #("", [])
   }
   let parts = get_setting_parts(ran.facts)
-  let names = map(parts, first_of_pair)
+  let names = map(parts, pair.first)
   let shown =
     list.append(
       map(parts, format_setting_part(_, changed)),
@@ -370,10 +371,6 @@ fn format_rule_settings(ran: RuleResult, changes: List(RuleChange)) -> String {
 
 fn is_change_of_rule(change: RuleChange, name: String) -> Bool {
   change.rule == name
-}
-
-fn first_of_pair(pair: #(String, String)) -> String {
-  pair.0
 }
 
 /// The parts of a rule that have a short value: the severity, the include

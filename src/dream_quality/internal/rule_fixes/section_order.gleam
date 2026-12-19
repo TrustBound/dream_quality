@@ -16,6 +16,7 @@ import gleam/list.{
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
+import gleam/pair.{new}
 import gleam/result.{unwrap}
 import gleam/string.{
   contains, drop_end, drop_start, ends_with, join, length, split,
@@ -114,16 +115,12 @@ fn get_chunk_text(chunk: Chunk) -> String {
 /// rank, in the places of the listed chunks. The other chunks stay.
 fn reorder(chunks: List(Chunk)) -> List(Chunk) {
   let listed = sort(filter_map(chunks, get_listed), compare_rank)
-  let #(_rest, ordered) = map_fold(chunks, listed, place_chunk)
+  let #(_rest, ordered) = map_fold(chunks, listed, set_ranked_chunk)
   ordered
 }
 
 fn get_listed(chunk: Chunk) -> Result(#(Int, Chunk), Nil) {
-  result.map(chunk.rank, pair_chunk(_, chunk))
-}
-
-fn pair_chunk(rank: Int, chunk: Chunk) -> #(Int, Chunk) {
-  #(rank, chunk)
+  result.map(chunk.rank, new(_, chunk))
 }
 
 /// `sort` keeps the order of two chunks with the same rank.
@@ -131,7 +128,7 @@ fn compare_rank(a: #(Int, Chunk), b: #(Int, Chunk)) -> Order {
   compare(a.0, b.0)
 }
 
-fn place_chunk(
+fn set_ranked_chunk(
   listed: List(#(Int, Chunk)),
   chunk: Chunk,
 ) -> #(List(#(Int, Chunk)), Chunk) {

@@ -32,7 +32,7 @@ pub fn load_public_types(root: String) -> Result(PublicTypes, TypesError) {
   use had_manifest <- try(
     is_file(manifest) |> map_error(PackageFileUnreadable(manifest, _)),
   )
-  let types = export_public_types(root)
+  let types = run_types_export(root)
   use Nil <- try(remove_new_manifest(manifest, had_manifest:))
   map_error(types, remove_root(_, get_full_path(root)))
 }
@@ -83,7 +83,7 @@ fn get_full_path(root: String) -> String {
   }
 }
 
-fn export_public_types(root: String) -> Result(PublicTypes, TypesError) {
+fn run_types_export(root: String) -> Result(PublicTypes, TypesError) {
   let name = "build/dream_quality_types_" <> get_unique_name() <> ".json"
   let #(exit_code, output) =
     run_program(
@@ -103,7 +103,7 @@ fn load_exported_types(
   name name: String,
 ) -> Result(PublicTypes, TypesError) {
   case exit_code {
-    0 -> read_exported_interface(root:, name:)
+    0 -> load_exported_interface(root:, name:)
     code if code == program_missing -> Error(GleamMissing)
     code -> Error(ExportFailed(exit_code: code, output:))
   }
@@ -111,7 +111,7 @@ fn load_exported_types(
 
 /// The file is deleted before it is parsed, so no error leaves it behind.
 /// When it cannot be deleted, it stays in `build`, where nobody reads it.
-fn read_interface(
+fn load_interface(
   path: String,
   target target: String,
 ) -> Result(PublicTypes, TypesError) {
@@ -123,15 +123,15 @@ fn read_interface(
 
 /// The target that `gleam.toml` names. A file that names none has the
 /// target of Gleam when it names none: Erlang.
-fn read_exported_interface(
+fn load_exported_interface(
   root root: String,
   name name: String,
 ) -> Result(PublicTypes, TypesError) {
-  use target <- try(read_target(root))
-  read_interface(root <> "/" <> name, target:)
+  use target <- try(load_target(root))
+  load_interface(root <> "/" <> name, target:)
 }
 
-fn read_target(root: String) -> Result(String, TypesError) {
+fn load_target(root: String) -> Result(String, TypesError) {
   let path = root <> "/gleam.toml"
   use text <- try(read(path) |> map_error(PackageFileUnreadable(path, _)))
   use document <- try(parse(text) |> map_error(ConfigUnparseable(path, _)))

@@ -337,12 +337,12 @@ fn create_use_finding(
       <> module
       <> "."
       <> name
-      <> describe_item(item, name)
+      <> format_item_note(item, name)
       <> ": test it through the public API",
   )
 }
 
-fn describe_item(item: InternalItem, name: String) -> String {
+fn format_item_note(item: InternalItem, name: String) -> String {
   case item.kind, item.name == name {
     TypeItem, False ->
       ", a constructor of " <> item.name <> ", which has @internal"

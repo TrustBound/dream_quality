@@ -63,7 +63,7 @@ fn create_import_fix(
   use_: QualifiedUse,
   context: FixContext,
 ) -> Result(Fix, Nil) {
-  use <- guard_fixable(use_, context.fixable)
+  use <- require_fixable(use_, context.fixable)
   use definition <- try(find_import(context.imports, use_.alias))
   let same_module = filter(context.fixable, has_alias(_, use_.alias))
   let items =
@@ -124,10 +124,10 @@ fn get_named_alias_edits(
   let clashes =
     context.imports
     |> filter(is_other_import(_, import_))
-    |> any(could_be_named(_, module_name))
+    |> any(is_possible_name(_, module_name))
   let at = import_.location.end - get_utf8_byte_count(tail)
   let span = Span(at, import_.location.end)
-  choose_alias_edits(
+  find_alias_edits(
     Edit(path: context.path, span:, text: ""),
     leaves_uses:,
     has_tail: ends_with(text, tail),
@@ -137,7 +137,7 @@ fn get_named_alias_edits(
 
 /// No edit when uses stay, an error when the text of the import is not in
 /// its plain form, else the removal, or ` as _` when the name clashes.
-fn choose_alias_edits(
+fn find_alias_edits(
   removal: Edit,
   leaves_uses leaves_uses: Bool,
   has_tail has_tail: Bool,
@@ -162,7 +162,7 @@ fn is_equal(text: String, other: String) -> Bool {
   text == other
 }
 
-fn could_be_named(definition: Definition(Import), name: String) -> Bool {
+fn is_possible_name(definition: Definition(Import), name: String) -> Bool {
   is_import_of(definition, name)
   || get_last_segment(definition.definition.module) == name
 }
@@ -171,7 +171,7 @@ fn is_other_import(definition: Definition(Import), import_: Import) -> Bool {
   definition.definition != import_
 }
 
-fn guard_fixable(
+fn require_fixable(
   use_: QualifiedUse,
   fixable fixable: List(QualifiedUse),
   next next: fn() -> Result(Fix, Nil),

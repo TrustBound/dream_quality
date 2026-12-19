@@ -66,7 +66,7 @@ pub fn get_item_code(source: String, item: Item) -> List(Token) {
   |> discard_comments
   |> lex
   |> map(first)
-  |> mark_own_name(
+  |> set_name_marks(
     name: get_bare_name(item.name),
     previous: EndOfFile,
     marked: [],
@@ -85,7 +85,7 @@ fn get_bare_name(place: String) -> String {
   |> unwrap(place)
 }
 
-fn mark_own_name(
+fn set_name_marks(
   tokens: List(Token),
   name name: String,
   previous previous: Token,
@@ -94,7 +94,7 @@ fn mark_own_name(
   case tokens {
     [] -> reverse(marked)
     [token, ..rest] ->
-      mark_own_name(rest, name:, previous: token, marked: [
+      set_name_marks(rest, name:, previous: token, marked: [
         mark_token(token, name:, previous:, next: list.first(rest)),
         ..marked
       ])
@@ -141,7 +141,7 @@ fn is_own_name(token: Token, name: String) -> Bool {
 }
 
 fn get_item_place(items: List(Item), start: Int) -> String {
-  find(items, holds_byte(_, start))
+  find(items, has_byte(_, start))
   |> map_result(get_item_name)
   |> unwrap(module_place)
 }
@@ -185,7 +185,7 @@ fn create_item(name: String, location: Span) -> Item {
   Item(name:, start: location.start, end: location.end)
 }
 
-fn holds_byte(item: Item, start: Int) -> Bool {
+fn has_byte(item: Item, start: Int) -> Bool {
   item.start <= start && start < item.end
 }
 

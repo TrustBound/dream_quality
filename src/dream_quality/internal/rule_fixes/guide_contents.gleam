@@ -44,8 +44,8 @@ pub fn get_contents_fix(file: TextFile) -> Result(Fix, Nil) {
   let text = get_text(file)
   let blocks = parse_markdown(text)
   let headings = filter_map(blocks, get_heading)
-  use place <- try(choose_place(headings, blocks))
-  let anchored = number_anchors(add_new_heading(headings, place))
+  use place <- try(find_contents_place(headings, blocks))
+  let anchored = set_anchor_numbers(add_new_heading(headings, place))
   let sections = filter(anchored, is_section)
   use <- guard(sections == [], Error(Nil))
   let line_end = get_line_end(text)
@@ -67,12 +67,12 @@ fn get_heading(block: Block) -> Result(Anchored, Nil) {
 
 /// A `## Contents` heading takes the list under it. Else the list goes
 /// before the first section, under a new heading.
-fn choose_place(
+fn find_contents_place(
   headings: List(Anchored),
   blocks: List(Block),
 ) -> Result(Place, Nil) {
   case find(headings, is_contents_heading), find(headings, is_section) {
-    Ok(contents), _ -> choose_under_heading(contents, headings:, blocks:)
+    Ok(contents), _ -> find_place_under_heading(contents, headings:, blocks:)
     Error(Nil), Ok(section) -> Ok(BeforeSection(section.line))
     Error(Nil), Error(Nil) -> Error(Nil)
   }
@@ -81,7 +81,7 @@ fn choose_place(
 /// The text from the line after the heading to the next heading must hold
 /// no code, HTML, comment or link definition, so that the list can take
 /// its place.
-fn choose_under_heading(
+fn find_place_under_heading(
   contents: Anchored,
   headings headings: List(Anchored),
   blocks blocks: List(Block),
@@ -160,7 +160,7 @@ fn add_new_heading(headings: List(Anchored), place: Place) -> List(Anchored) {
 
 /// The anchor of each heading. When an earlier heading has the same
 /// anchor, the second gets `-1`, the third `-2`, as GitHub makes them.
-fn number_anchors(headings: List(Anchored)) -> List(Anchored) {
+fn set_anchor_numbers(headings: List(Anchored)) -> List(Anchored) {
   let #(_seen, numbered) = map_fold(headings, [], add_anchor)
   numbered
 }
