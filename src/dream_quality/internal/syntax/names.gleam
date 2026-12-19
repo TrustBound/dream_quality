@@ -98,7 +98,7 @@ pub fn walk_pattern_names(pattern: Pattern) -> List(Name) {
 pub fn split_words(name: String) -> List(String) {
   name
   |> to_graphemes
-  |> collect_words(previous: "_", current: "", words: [])
+  |> split_word_graphemes(previous: "_", current: "", words: [])
   |> reverse
   |> filter(is_word)
 }
@@ -226,7 +226,7 @@ fn get_import_alias(definition: Definition(Import)) -> Result(Name, Nil) {
   }
 }
 
-fn collect_words(
+fn split_word_graphemes(
   graphemes: List(String),
   previous previous: String,
   current current: String,
@@ -235,7 +235,10 @@ fn collect_words(
   case graphemes {
     [] -> [current, ..words]
     ["_", ..rest] ->
-      collect_words(rest, previous: "_", current: "", words: [current, ..words])
+      split_word_graphemes(rest, previous: "_", current: "", words: [
+        current,
+        ..words
+      ])
     [grapheme, ..rest] ->
       add_grapheme(grapheme, rest, previous:, current:, words:)
   }
@@ -249,32 +252,40 @@ fn add_grapheme(
   words words: List(String),
 ) -> List(String) {
   let lower = lowercase(grapheme)
-  case starts_word(grapheme, previous, first(rest)) {
+  case is_word_start(grapheme, previous, first(rest)) {
     True ->
-      collect_words(rest, previous: grapheme, current: lower, words: [
+      split_word_graphemes(rest, previous: grapheme, current: lower, words: [
         current,
         ..words
       ])
     False ->
-      collect_words(rest, previous: grapheme, current: current <> lower, words:)
+      split_word_graphemes(
+        rest,
+        previous: grapheme,
+        current: current <> lower,
+        words:,
+      )
   }
 }
 
 /// An upper-case letter starts a word after a lower-case letter, and also
 /// after an upper-case letter when a lower-case letter follows it, as the
 /// `S` of `HTTPServer`.
-fn starts_word(
+fn is_word_start(
   grapheme: String,
   previous: String,
   next next: Result(String, Nil),
 ) -> Bool {
-  is_upper(grapheme) && ends_word_before(previous, next:)
+  is_upper(grapheme) && is_word_end_before(previous, next:)
 }
 
 /// Whether a word ends before the capital: a lower case letter is before
 /// it, or a capital is before it and a lower case letter after it, as at
 /// the D of HTTPDate.
-fn ends_word_before(previous: String, next next: Result(String, Nil)) -> Bool {
+fn is_word_end_before(
+  previous: String,
+  next next: Result(String, Nil),
+) -> Bool {
   is_lower(previous) || is_acronym_end(previous, next:)
 }
 

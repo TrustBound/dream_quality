@@ -47,7 +47,7 @@ pub fn count_paths(function: Function) -> Int {
 pub fn get_largest_part(function: Function) -> Result(Part, Nil) {
   walk_body_expressions(function.body)
   |> filter_map(get_branching_part)
-  |> fold(Error(Nil), keep_larger)
+  |> fold(Error(Nil), get_larger_part)
   |> result.map(get_part)
 }
 
@@ -101,7 +101,7 @@ fn get_branching_part(expression: Expression) -> Result(#(Int, Part), Nil) {
   }
 }
 
-fn keep_larger(
+fn get_larger_part(
   largest: Result(#(Int, Part), Nil),
   part: #(Int, Part),
 ) -> Result(#(Int, Part), Nil) {

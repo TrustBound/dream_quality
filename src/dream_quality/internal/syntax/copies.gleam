@@ -27,6 +27,7 @@ import gleam/list.{
   length, map, try_map,
 }
 import gleam/option.{is_none, to_result, values}
+import gleam/pair
 import gleam/result.{try}
 import gleam/string.{join}
 import glexer.{type Position, discard_comments, discard_whitespace, lex, new}
@@ -83,8 +84,8 @@ pub fn get_copy_key(
   definition: Definition(Function),
 ) -> Result(String, Nil) {
   let function = definition.definition
-  use <- guard_not_external(definition)
-  use <- guard_written(function.body)
+  use <- require_not_external(definition)
+  use <- require_written(function.body)
   use types <- try(try_map(function.parameters, get_parameter_type))
   use result_type <- try(to_result(function.return, Nil))
   use body <- try(get_body_span(function.body))
@@ -97,7 +98,7 @@ pub fn get_copy_key(
     source
     |> get_span_text(body)
     |> get_body_tokens
-    |> write_body(parameter_names, previous: Space)
+    |> serialize_body(parameter_names, previous: Space)
   Ok(signature <> " = " <> body_text)
 }
 
@@ -186,7 +187,7 @@ fn is_shorthand_update(field: RecordUpdateField(Expression)) -> Bool {
   is_none(field.item)
 }
 
-fn guard_not_external(
+fn require_not_external(
   definition: Definition(Function),
   next: fn() -> Result(String, Nil),
 ) -> Result(String, Nil) {
@@ -196,7 +197,7 @@ fn guard_not_external(
   }
 }
 
-fn guard_written(
+fn require_written(
   body: List(Statement),
   next: fn() -> Result(String, Nil),
 ) -> Result(String, Nil) {
@@ -249,7 +250,7 @@ fn is_code_token(token: Token) -> Bool {
   token != token.EndOfFile
 }
 
-fn write_body(
+fn serialize_body(
   tokens: List(Token),
   parameter_names: List(String),
   previous previous: Previous,
@@ -257,21 +258,21 @@ fn write_body(
   case tokens {
     [] -> ""
     [Name(name), Colon, ..rest] ->
-      name <> " : " <> write_body(rest, parameter_names, previous: Space)
+      name <> " : " <> serialize_body(rest, parameter_names, previous: Space)
     [Name(name), ..rest] ->
-      write_name(name, parameter_names, previous)
+      serialize_name(name, parameter_names, previous)
       <> " "
-      <> write_body(rest, parameter_names, previous: Space)
+      <> serialize_body(rest, parameter_names, previous: Space)
     [Dot, ..rest] ->
-      ". " <> write_body(rest, parameter_names, previous: AfterDot)
+      ". " <> serialize_body(rest, parameter_names, previous: AfterDot)
     [token, ..rest] ->
       get_token_text(token)
       <> " "
-      <> write_body(rest, parameter_names, previous: Space)
+      <> serialize_body(rest, parameter_names, previous: Space)
   }
 }
 
-fn write_name(
+fn serialize_name(
   name: String,
   parameter_names: List(String),
   previous previous: Previous,
@@ -284,12 +285,8 @@ fn write_name(
 
 fn find_index(names: List(String), name: String) -> Result(Int, Nil) {
   names
-  |> index_map(pair_with_index)
+  |> index_map(pair.new)
   |> key_find(name)
-}
-
-fn pair_with_index(name: String, index: Int) -> #(String, Int) {
-  #(name, index)
 }
 
 fn get_token_text(token: Token) -> String {

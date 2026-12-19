@@ -79,7 +79,7 @@ pub fn get_echo_fix(
   context context: EchoContext,
 ) -> Result(Fix, Nil) {
   use kept <- try(get_kept(parts, context))
-  use removed <- try(choose_removed(kept, context))
+  use removed <- try(find_removed_spans(kept, context))
   use <- guard(any(removed, has_comment(_, context.comments)), Error(Nil))
   Ok(Fix(
     title: "Remove echo",
@@ -124,7 +124,7 @@ fn get_kept(parts: EchoParts, context: EchoContext) -> Result(Kept, Nil) {
       )
     None ->
       find(context.pipes, is_pipe_of(_, parts.location))
-      |> result.map(keep_pipe_left)
+      |> result.map(create_kept)
   }
 }
 
@@ -141,7 +141,7 @@ fn is_pipe_of(piped: PipedEcho, location: Span) -> Bool {
 
 /// `x |> echo` keeps `x`: the bytes from its end to the end of `echo`
 /// go, with `|>`.
-fn keep_pipe_left(piped: PipedEcho) -> Kept {
+fn create_kept(piped: PipedEcho) -> Kept {
   Kept(value: piped.left, root: piped.pipe, removed: [
     Span(piped.left.location.end, piped.echo_span.end),
   ])
@@ -149,7 +149,10 @@ fn keep_pipe_left(piped: PipedEcho) -> Kept {
 
 /// In a statement whose value is not used, a call stays, a variable or a
 /// literal goes with its statement, and any other value has no fix.
-fn choose_removed(kept: Kept, context: EchoContext) -> Result(List(Span), Nil) {
+fn find_removed_spans(
+  kept: Kept,
+  context: EchoContext,
+) -> Result(List(Span), Nil) {
   case any(context.unused, is_same_span(_, kept.root)), kept.value {
     False, _ -> Ok(kept.removed)
     True, Call(..) | True, BinaryOperator(name: Pipe, ..) -> Ok(kept.removed)

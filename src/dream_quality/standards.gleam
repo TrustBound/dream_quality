@@ -210,7 +210,7 @@ pub fn set_rule(standards: Standards, rule: Rule) -> Standards {
     True ->
       Standards(
         ..standards,
-        rules: map(standards.rules, replace_rule_of_name(_, rule, name)),
+        rules: map(standards.rules, set_named_rule(_, rule, name)),
       )
     False ->
       Standards(..standards, unset_names: append(standards.unset_names, [name]))
@@ -1409,11 +1409,7 @@ fn has_name(rule: Rule, name: String) -> Bool {
   get_name(rule) == name
 }
 
-fn replace_rule_of_name(
-  old old: Rule,
-  new new: Rule,
-  name name: String,
-) -> Rule {
+fn set_named_rule(old old: Rule, new new: Rule, name name: String) -> Rule {
   case has_name(old, name) {
     True -> new
     False -> old

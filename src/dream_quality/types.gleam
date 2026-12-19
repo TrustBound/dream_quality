@@ -1671,10 +1671,14 @@ pub fn create_public_types(
     ),
   ),
 ) -> PublicTypes {
-  PublicTypes(package:, target:, modules: from_list(map(modules, to_entry)))
+  PublicTypes(
+    package:,
+    target:,
+    modules: from_list(map(modules, create_module_entry)),
+  )
 }
 
-fn to_entry(
+fn create_module_entry(
   module: #(
     String,
     List(PublicFunction),

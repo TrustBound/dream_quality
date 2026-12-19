@@ -126,22 +126,22 @@ fn create_item_facts(
     item:,
     visibility:,
     is_opaque_user: any(inside, is_at_any(_, opaque_users)),
-    is_used_in_module: any(outside, writes_any(_, defined)),
-    is_used_elsewhere: any(others, uses_item(_, item:, module:)),
+    is_used_in_module: any(outside, has_written_name(_, defined)),
+    is_used_elsewhere: any(others, is_item_used(_, item:, module:)),
   )
 }
 
 /// The definitions that move with the item: the item, and each private
 /// definition that it names, again and again.
 fn get_closure(item: InternalItem, written: List(Written)) -> List(Written) {
-  grow_closure(filter(written, is_at(_, item)), written)
+  find_closure_items(filter(written, is_at(_, item)), written)
 }
 
 fn is_at(written: Written, item: InternalItem) -> Bool {
   written.at == item.at
 }
 
-fn grow_closure(
+fn find_closure_items(
   closure: List(Written),
   written: List(Written),
 ) -> List(Written) {
@@ -150,10 +150,10 @@ fn grow_closure(
     written
     |> filter(is_private)
     |> filter(is_not_in(_, closure))
-    |> filter(defines_any(_, names))
+    |> filter(has_defined_name(_, names))
   case added {
     [] -> closure
-    _ -> grow_closure(list.append(closure, added), written)
+    _ -> find_closure_items(list.append(closure, added), written)
   }
 }
 
@@ -181,11 +181,11 @@ fn get_defines(written: Written) -> List(String) {
   written.defines
 }
 
-fn defines_any(written: Written, names: List(String)) -> Bool {
+fn has_defined_name(written: Written, names: List(String)) -> Bool {
   any(written.defines, list.contains(names, _))
 }
 
-fn writes_any(written: Written, names: List(String)) -> Bool {
+fn has_written_name(written: Written, names: List(String)) -> Bool {
   any(written.names, list.contains(names, _))
 }
 
@@ -308,7 +308,7 @@ fn get_constant_place(definition: Definition(Constant)) -> Span {
 
 /// Whether other code of the package names the item, or a constructor of
 /// it. The module of the item does not count.
-fn uses_item(
+fn is_item_used(
   code: OtherCode,
   item item: InternalItem,
   module module: String,

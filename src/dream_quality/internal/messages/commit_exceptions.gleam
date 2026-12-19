@@ -70,7 +70,7 @@ pub fn apply_commit_exceptions(
   |> filter(is_not_hidden(_, exceptions))
   |> filter(is_not_covered(_, covered))
   |> append(
-    flat_map(exceptions, check_exception(
+    flat_map(exceptions, find_exception_problems(
       _,
       problems:,
       commits:,
@@ -82,14 +82,14 @@ pub fn apply_commit_exceptions(
 /// The lines of a commit message that name a commit.
 fn find_commit_exceptions(source: SourceMessage) -> List(CommitException) {
   case starts_with(source.place, "commit ") {
-    True -> read_lines(source)
+    True -> parse_exception_lines(source)
     False -> []
   }
 }
 
-fn read_lines(source: SourceMessage) -> List(CommitException) {
+fn parse_exception_lines(source: SourceMessage) -> List(CommitException) {
   split(get_text(source), "\n")
-  |> number_lines(number: 1, byte: 0)
+  |> create_numbered_lines(number: 1, byte: 0)
   |> filter_map(parse_line(_, source.place))
 }
 
@@ -102,7 +102,7 @@ fn get_text(source: SourceMessage) -> String {
 }
 
 /// Each line, its number from 1, and the byte where it starts.
-fn number_lines(
+fn create_numbered_lines(
   lines: List(String),
   number number: Int,
   byte byte: Int,
@@ -111,7 +111,11 @@ fn number_lines(
     [] -> []
     [text, ..rest] -> [
       #(text, number, byte),
-      ..number_lines(rest, number: number + 1, byte: add_line_bytes(byte, text))
+      ..create_numbered_lines(
+        rest,
+        number: number + 1,
+        byte: add_line_bytes(byte, text),
+      )
     ]
   }
 }
@@ -252,7 +256,7 @@ fn is_not_covered(problem: Problem, covered: List(#(String, String))) -> Bool {
 }
 
 /// The problem of a wrong line, when the exception rule of its kind runs.
-fn check_exception(
+fn find_exception_problems(
   exception: CommitException,
   problems problems: List(Problem),
   commits commits: List(String),

@@ -533,7 +533,7 @@ pub fn validate_problems(
   expected: List(ExpectedProblem),
 ) -> Result(Nil, Mismatch) {
   use run <- try(map_error(run, NotRun))
-  use placed <- try(try_map(expected, place_expected(_, run)))
+  use placed <- try(try_map(expected, validate_expected_place(_, run)))
   let placed = sort(placed, compare_problems)
   case
     list.map(placed, get_problem_key) == list.map(run.problems, get_problem_key)
@@ -956,13 +956,13 @@ fn compare_problems(a: Problem, b: Problem) -> Order {
 
 /// The expected problem at the one place of its text, as a problem of the
 /// rule of the run.
-fn place_expected(
+fn validate_expected_place(
   expected: ExpectedProblem,
   run: SampleRun,
 ) -> Result(Problem, Mismatch) {
   case expected.whole_file {
     True -> Ok(create_whole_file_problem(expected, run.rule))
-    False -> place_code_expected(expected, run)
+    False -> validate_code_place(expected, run)
   }
 }
 
@@ -983,7 +983,7 @@ fn create_whole_file_problem(expected: ExpectedProblem, rule: Rule) -> Problem {
   )
 }
 
-fn place_code_expected(
+fn validate_code_place(
   expected: ExpectedProblem,
   run: SampleRun,
 ) -> Result(Problem, Mismatch) {
@@ -991,12 +991,12 @@ fn place_code_expected(
     run.files
     |> filter(is_named_file(_, expected.path))
     |> flat_map(get_text_starts(_, expected.at))
-  choose_expected_place(expected, places:, run:)
+  validate_single_place(expected, places:, run:)
 }
 
 /// The one place of the text, or an error when the text is empty or not at
 /// one place.
-fn choose_expected_place(
+fn validate_single_place(
   expected: ExpectedProblem,
   places places: List(#(SampleFile, Int)),
   run run: SampleRun,
@@ -1040,10 +1040,10 @@ fn create_text_place(place: #(SampleFile, Int)) -> TextPlace {
 fn get_text_starts(file: SampleFile, text: String) -> List(#(SampleFile, Int)) {
   file.source
   |> walk_text_starts(text:, offset: 0)
-  |> list.map(pair_with_file(_, file))
+  |> list.map(create_file_start(_, file))
 }
 
-fn pair_with_file(start: Int, file: SampleFile) -> #(SampleFile, Int) {
+fn create_file_start(start: Int, file: SampleFile) -> #(SampleFile, Int) {
   #(file, start)
 }
 

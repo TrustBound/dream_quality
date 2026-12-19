@@ -37,7 +37,7 @@ pub fn find_changed_files(
   )
   append(tracked, untracked)
   |> filter(starts_with(_, repository.prefix))
-  |> map(drop_prefix(_, repository.prefix))
+  |> map(trim_prefix(_, repository.prefix))
   |> unique
   |> sort(compare)
   |> Ok
@@ -135,6 +135,6 @@ fn create_git_message(output: String) -> String {
 }
 
 /// The path from the root of the package, for a path inside it.
-fn drop_prefix(path: String, prefix: String) -> String {
+fn trim_prefix(path: String, prefix: String) -> String {
   drop_start(path, length(prefix))
 }

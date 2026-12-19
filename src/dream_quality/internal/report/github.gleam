@@ -335,7 +335,10 @@ fn create_summary(run: RunResult) -> String {
     _ ->
       head
       <> "\n\n"
-      <> fit_items(items, used: get_size(head) + 2 + get_size(numbers))
+      <> format_fitted_items(
+        items,
+        used: get_size(head) + 2 + get_size(numbers),
+      )
       <> numbers
   }
 }
@@ -362,7 +365,7 @@ fn add_recorded_reason(line: String) -> String {
 }
 
 /// The items that fit in the summary, and a line for the rest.
-fn fit_items(items: List(String), used used: Int) -> String {
+fn format_fitted_items(items: List(String), used used: Int) -> String {
   let fitted =
     fold(items, Fitted(lines: [], bytes: used, left_out: 0), add_item)
   let shown = join(reverse(fitted.lines), "\n")
@@ -439,10 +442,10 @@ fn format_kept_item(kept: KeptProblem, folder folder: String) -> String {
 /// mark with a backslash, and each line break as a space. GitHub makes no
 /// mention or link in code.
 fn code(text: String) -> String {
-  "<code>" <> concat(map(to_graphemes(text), escape_grapheme)) <> "</code>"
+  "<code>" <> concat(map(to_graphemes(text), serialize_grapheme)) <> "</code>"
 }
 
-fn escape_grapheme(grapheme: String) -> String {
+fn serialize_grapheme(grapheme: String) -> String {
   case grapheme {
     "&" -> "&amp;"
     "<" -> "&lt;"

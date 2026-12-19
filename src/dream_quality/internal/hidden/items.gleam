@@ -80,7 +80,7 @@ pub fn get_written_definitions(
 
 /// Gets each name that a text writes: each run of letters, digits and `_`.
 pub fn get_text_names(text: String) -> List(String) {
-  collect_names(to_graphemes(text), current: "", names: [])
+  split_names(to_graphemes(text), current: "", names: [])
 }
 
 /// Gets each name that a text writes right after a dot, as `pool` in
@@ -221,26 +221,26 @@ fn get_span_text(source: String, span: Span) -> String {
   get_utf8_slice(source, span.start, span.end - span.start)
 }
 
-fn collect_names(
+fn split_names(
   graphemes: List(String),
   current current: String,
   names names: List(String),
 ) -> List(String) {
   case graphemes {
     [] -> add_name(names, current)
-    [grapheme, ..rest] -> collect_grapheme(grapheme, rest, current:, names:)
+    [grapheme, ..rest] -> split_at_grapheme(grapheme, rest, current:, names:)
   }
 }
 
-fn collect_grapheme(
+fn split_at_grapheme(
   grapheme: String,
   rest: List(String),
   current current: String,
   names names: List(String),
 ) -> List(String) {
   case is_name_grapheme(grapheme) {
-    True -> collect_names(rest, current: current <> grapheme, names:)
-    False -> collect_names(rest, current: "", names: add_name(names, current))
+    True -> split_names(rest, current: current <> grapheme, names:)
+    False -> split_names(rest, current: "", names: add_name(names, current))
   }
 }
 

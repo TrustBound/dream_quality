@@ -187,7 +187,7 @@ pub fn format_failure(failure: Failure) -> String {
       <> folder
       <> " ended with the exit code "
       <> to_string(exit_code)
-      <> describe_output(trim(output))
+      <> format_output(trim(output))
     TomlUnparseable(path:, cause:) ->
       "could not parse " <> path <> ": " <> format_parse_error(cause)
     TomlValueMissing(path:, key:) ->
@@ -207,7 +207,7 @@ pub fn format_failure(failure: Failure) -> String {
   }
 }
 
-fn describe_output(output: String) -> String {
+fn format_output(output: String) -> String {
   case output {
     "" -> ", and printed nothing"
     _ -> ": " <> output

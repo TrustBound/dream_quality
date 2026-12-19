@@ -68,7 +68,7 @@ fn parse_after_type(
   characters: List(String),
   type_name: String,
 ) -> Option(Header) {
-  parse_after_marks(read_marks(characters, Joined), type_name:)
+  parse_after_marks(parse_marks(characters, Joined), type_name:)
 }
 
 /// The header after the marks that follow the type: a scope, or the colon.
@@ -110,8 +110,8 @@ fn parse_scope(
   case characters {
     [] -> None
     [")", ..rest] ->
-      close_scope(
-        read_marks(rest, spaced),
+      parse_scope_end(
+        parse_marks(rest, spaced),
         start: Header(
           type_name:,
           marks_before:,
@@ -132,7 +132,7 @@ fn parse_scope(
 }
 
 /// Ends the scope at a `)` that marks and a colon follow, or reads on.
-fn close_scope(
+fn parse_scope_end(
   marks: #(Int, List(String), Spacing),
   start start: Header,
   scope scope: List(String),
@@ -169,13 +169,13 @@ fn add_mark(
   #(count + 1, rest, spaced)
 }
 
-fn read_marks(
+fn parse_marks(
   characters: List(String),
   spaced: Spacing,
 ) -> #(Int, List(String), Spacing) {
   case characters {
-    ["!", ..rest] -> add_mark(read_marks(rest, spaced))
-    [" ", ..rest] | ["\t", ..rest] -> read_marks(rest, Spaced)
+    ["!", ..rest] -> add_mark(parse_marks(rest, spaced))
+    [" ", ..rest] | ["\t", ..rest] -> parse_marks(rest, Spaced)
     _ -> #(0, characters, spaced)
   }
 }

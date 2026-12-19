@@ -318,12 +318,12 @@ fn get_piped_call(
   right: Expression,
   at at: Span,
 ) -> Result(FullCall, Nil) {
-  place_piped_value(right, value: UnlabelledField(left), at:)
+  find_piped_call(right, value: UnlabelledField(left), at:)
 }
 
 /// The call that a pipe makes: the value goes first, or in the place of
 /// the hole of a capture.
-fn place_piped_value(
+fn find_piped_call(
   right: Expression,
   value value: Field(Expression),
   at at: Span,
