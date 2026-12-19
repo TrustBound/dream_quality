@@ -6,14 +6,18 @@
 
 import dream_quality.{
   type File, type Files, type Finding, type IntSetting, type Rule,
-  type SettingValue, type Settings, type TextsSetting, OnModules, TextsValue,
-  add_fix, create_finding, create_int_setting, create_line_finding, create_rule,
-  create_texts_setting, get_files, get_int, get_path, get_setting_values,
-  get_source, get_syntax, get_texts, set_int, set_texts,
+  type RuleProblem, type Settings, type TextsSetting, OnModules, add_fix,
+  create_file_finding, create_finding, create_int_setting, create_line_finding,
+  create_rule, create_texts_setting, get_files, get_int, get_path, get_source,
+  get_syntax, get_texts, set_int, set_texts,
 }
 import dream_quality/internal/rule_fixes/echo_removal.{
   type EchoContext, type EchoParts, get_echo_context, get_echo_fix,
   get_echo_parts,
+}
+import dream_quality/internal/settings/choices.{
+  type Choices, type UnknownChoice, Choices, create_choices_setting,
+  find_rule_choice, format_unknown_choice, read_choice,
 }
 import dream_quality/internal/syntax/byte.{
   count_line_breaks, get_line_number, get_utf8_slice,
@@ -52,8 +56,8 @@ import glance.{
 }
 import gleam/int.{add, to_string}
 import gleam/list.{
-  all, any, append, contains, drop, filter, filter_map, find_map, flat_map,
-  flatten, index_map, key_find, last, length, map, sort, take,
+  all, any, append, contains, drop, filter, filter_map, flat_map, flatten,
+  index_map, key_find, last, length, map, sort, take,
 }
 import gleam/option.{None, Some, to_result, unwrap}
 import gleam/result.{try}
@@ -82,7 +86,7 @@ type Build {
   Build(given: List(#(String, Given)))
 }
 
-/// The places where `Functions.ClientPlace` lets the client be.
+/// The place where `Functions.ClientPlace` lets the client be.
 pub type ClientPlace {
   /// The first parameter, as the subject, or the last parameter without
   /// a label. This is the default.
@@ -731,6 +735,7 @@ pub fn client_place(types types: List(String)) -> Rule {
     check: OnModules(find_client_places),
   )
   |> set_texts(types_setting(), types)
+  |> set_client_place(FirstOrLast)
 }
 
 /// Makes the rule `Functions.BoolPrefix`: a function whose name starts with
@@ -792,7 +797,7 @@ pub fn written_return_type() -> Rule {
   )
 }
 
-/// Sets the places where `Functions.ClientPlace` lets the client be.
+/// Sets the place where `Functions.ClientPlace` lets the client be.
 ///
 /// Returns the rule. With `LastOnly`, `close(connection: Connection, timeout:
 /// Int)` gets a problem, because the connection is first and not last.
@@ -800,7 +805,7 @@ pub fn written_return_type() -> Rule {
 /// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule}
+/// import dream_quality.{type Rule, type RuleProblem}
 /// import dream_quality/rules/code.{
 ///   type ClientPlace, LastOnly, client_place, get_client_place, set_client_place,
 /// }
@@ -811,24 +816,26 @@ pub fn written_return_type() -> Rule {
 ///   |> set_client_place(LastOnly)
 /// }
 ///
-/// /// LastOnly for `create_last_rule()`, and FirstOrLast for a rule that
-/// /// kept the default.
-/// pub fn get_place(rule: Rule) -> ClientPlace {
+/// /// Ok(LastOnly) for `create_last_rule()`, and Ok(FirstOrLast) for a rule
+/// /// that kept the default.
+/// pub fn get_place(rule: Rule) -> Result(ClientPlace, RuleProblem) {
 ///   get_client_place(rule)
 /// }
 /// ```
 pub fn set_client_place(rule: Rule, place: ClientPlace) -> Rule {
-  set_texts(rule, setting: get_places_setting(), value: format_place(place))
+  set_texts(rule, setting: get_place_setting(), value: [format_place(place)])
 }
 
-/// Gets the places where `Functions.ClientPlace` lets the client be.
+/// Gets the place where `Functions.ClientPlace` lets the client be.
 ///
-/// Returns `FirstOrLast` for a rule that `set_client_place` never changed.
+/// Returns the place, `FirstOrLast` for a rule that `set_client_place`
+/// never changed, or the `SettingValueUnknown` of a value that is not
+/// `first`, `last` or `both`, also for a rule without the setting.
 ///
 /// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_quality.{type Rule}
+/// import dream_quality.{type Rule, type RuleProblem}
 /// import dream_quality/rules/code.{
 ///   type ClientPlace, LastOnly, client_place, get_client_place, set_client_place,
 /// }
@@ -839,16 +846,14 @@ pub fn set_client_place(rule: Rule, place: ClientPlace) -> Rule {
 ///   |> set_client_place(LastOnly)
 /// }
 ///
-/// /// LastOnly for `create_last_rule()`, and FirstOrLast for a rule that
-/// /// kept the default.
-/// pub fn get_place(rule: Rule) -> ClientPlace {
+/// /// Ok(LastOnly) for `create_last_rule()`, and Ok(FirstOrLast) for a rule
+/// /// that kept the default.
+/// pub fn get_place(rule: Rule) -> Result(ClientPlace, RuleProblem) {
 ///   get_client_place(rule)
 /// }
 /// ```
-pub fn get_client_place(rule: Rule) -> ClientPlace {
-  get_setting_values(rule)
-  |> find_map(get_place_value)
-  |> result.unwrap(FirstOrLast)
+pub fn get_client_place(rule: Rule) -> Result(ClientPlace, RuleProblem) {
+  find_rule_choice(rule, get_place_choices())
 }
 
 fn max_depth_setting() -> IntSetting {
@@ -2192,8 +2197,17 @@ fn types_setting() -> TextsSetting {
 }
 
 fn find_client_places(files: Files, settings: Settings) -> List(Finding) {
+  read_choice(settings, get_place_choices())
+  |> result.map(find_client_places_in_files(files, settings:, place: _))
+  |> get_choice_findings
+}
+
+fn find_client_places_in_files(
+  files: Files,
+  settings settings: Settings,
+  place place: ClientPlace,
+) -> List(Finding) {
   let types = get_texts(settings, types_setting())
-  let place = parse_place(get_texts(settings, get_places_setting()))
   flat_map(get_files(files), find_client_places_in_file(_, types:, place:))
 }
 
@@ -2265,46 +2279,26 @@ fn get_pair_index(pair: #(FunctionParameter, Int)) -> Int {
   pair.1
 }
 
-fn get_places_setting() -> TextsSetting {
-  create_texts_setting(
-    name: "places",
+fn get_place_setting() -> TextsSetting {
+  create_choices_setting(get_place_choices())
+}
+
+/// Each text of the setting place and the place that it means. The
+/// setting, its check and `get_client_place` read this one list.
+fn get_place_choices() -> Choices(ClientPlace) {
+  Choices(
+    name: "place",
     description: "Where the client can be: first, last, or both.",
-    default: ["first", "last"],
+    default: #("both", FirstOrLast),
+    others: [#("first", FirstOnly), #("last", LastOnly)],
   )
 }
 
-fn format_place(place: ClientPlace) -> List(String) {
+fn format_place(place: ClientPlace) -> String {
   case place {
-    FirstOrLast -> ["first", "last"]
-    FirstOnly -> ["first"]
-    LastOnly -> ["last"]
-  }
-}
-
-/// The place of the texts that `format_place` wrote. Only
-/// `set_client_place` can set the setting, so other texts do not come.
-fn parse_place(texts: List(String)) -> ClientPlace {
-  case texts {
-    ["first"] -> FirstOnly
-    ["last"] -> LastOnly
-    _ -> FirstOrLast
-  }
-}
-
-fn get_place_value(value: SettingValue) -> Result(ClientPlace, Nil) {
-  case value {
-    TextsValue(setting:, value:) -> match_place_setting(setting, value)
-    _ -> Error(Nil)
-  }
-}
-
-fn match_place_setting(
-  setting: TextsSetting,
-  texts: List(String),
-) -> Result(ClientPlace, Nil) {
-  case setting == get_places_setting() {
-    True -> Ok(parse_place(texts))
-    False -> Error(Nil)
+    FirstOrLast -> "both"
+    FirstOnly -> "first"
+    LastOnly -> "last"
   }
 }
 
@@ -2517,5 +2511,17 @@ fn check_written_return(
           <> " writes no return type: write -> and the type after its parameters",
       ))
     _, _ -> Error(Nil)
+  }
+}
+
+/// The findings, or one finding with the words of an unknown choice.
+fn get_choice_findings(
+  found: Result(List(Finding), UnknownChoice),
+) -> List(Finding) {
+  case found {
+    Ok(findings) -> findings
+    Error(unknown) -> [
+      create_file_finding("gleam.toml", message: format_unknown_choice(unknown)),
+    ]
   }
 }

@@ -78,6 +78,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the commit template, and `path_case` of `Git.ForbiddenFiles` and
   `Git.ForbiddenFilesIgnored`. Before, a misspelled value ran as the
   default. `required_footers` declares `token_case` with the default `any`.
+- The setting `places` of `Functions.ClientPlace` is now `place`, one
+  choice of `first`, `last` or `both` (the default). By the name, write
+  `place` as `["both"]` for `["first", "last"]`, `["first"]` for
+  `["first"]` and `["last"]` for `["last"]`. `set_client_place` writes the
+  new form, and `code.get_client_place` returns
+  `Result(ClientPlace, RuleProblem)`. Before, any other list ran as both.
 - `tests.get_optional_sections` and `tests.get_joined_sections` give the
   sections that a team set by the name of the setting, the sections that
   the check reads. Before, they gave none.

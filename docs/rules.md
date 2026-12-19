@@ -34,7 +34,7 @@ The Fix column says whether the word `fix` repairs a problem of the rule by itse
 | [`Types.NoPairedOptions`](#typesnopairedoptions) | Two `Option` fields that each place sets together | None | None |
 | [`Functions.NoFixedOption`](#functionsnofixedoption) | An `Option` parameter of a private function that each call gives `None`, or each call gives `Some` | None | None |
 | [`Functions.NoFixedText`](#functionsnofixedtext) | A parameter of a private function that each call gives as a fixed text, and that only picks a branch of a `case` | None | None |
-| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is not in a place that `places` allows: first, or the last without a label | `types`, the type names; `places`, first, last or both | None |
+| [`Functions.ClientPlace`](#functionsclientplace) | A parameter of a listed type that is not in the place that `place` allows: first, or the last without a label | `types`, the type names; `place`, first, last or both | None |
 | [`Functions.BoolPrefix`](#functionsboolprefix) | A function whose name starts with one of `prefixes` and that writes no return type, or writes one that is not `Bool` | `prefixes`, the starts of the names | None |
 | [`Functions.WrittenReturnType`](#functionswrittenreturntype) | A public function that writes no return type | None | None |
 | [`Naming.NoPropertyWithoutGet`](#namingnopropertywithoutget) | A public function named `{type}_{field}` that only reads that field | None | None |

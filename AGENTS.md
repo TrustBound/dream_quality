@@ -110,7 +110,7 @@ Follow these rules in each change to the package `dream_quality`. `gleam run -m 
     - `dream_migrate`
 - `Lint.NoInspectedError`: No error of a known type that a call to a public function of the package gives becomes text through string.inspect.
 - `Api.NoHiddenType`: A public signature names only types that a user can import.
-- `Functions.ClientPlace`: A client is the first parameter, or the last one without a label. `types` is `Connection; Client; Server`. `places` is `last`.
+- `Functions.ClientPlace`: A client is the first parameter, or the last one without a label. `types` is `Connection; Client; Server`. `place` is `last`.
 - `Functions.NoFixedOption`: No Option parameter gets the same kind of value from each call.
 - `Functions.NoFixedText`: No parameter that only picks a branch of a case gets a fixed text from each call.
 - `Imports.Forbidden`: The files import no forbidden module. `modules` is `*/internal; */internal/**`. Only in `test/**`.

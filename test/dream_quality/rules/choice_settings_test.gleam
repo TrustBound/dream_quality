@@ -6,6 +6,7 @@ import dream_quality.{
   type Rule, SettingValueUnknown, create_texts_setting, set_texts,
   validate_rules,
 }
+import dream_quality/rules/code.{client_place}
 import dream_quality/rules/git.{
   FooterOptional, OptionalScope, breaking_change_footer, commit_sections,
   commit_title, create_forbidden_paths, create_template, create_title_form,
@@ -266,6 +267,66 @@ pub fn tests() -> TestSuite {
           ),
         ])
         |> or_fail_with("Expected the value to be refused")
+      },
+    ),
+    it(
+      "refuses a place of Functions.ClientPlace in the old form of a list",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            client_place(types: ["Connection"]),
+            name: "place",
+            value: ["first", "last"],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Functions.ClientPlace",
+            setting: "place",
+            value: ["first", "last"],
+            allowed: ["both", "first", "last"],
+          ),
+        ])
+        |> or_fail_with("Expected the list to be refused")
+      },
+    ),
+    it(
+      "refuses a place of Functions.ClientPlace that is not one of its choices",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            client_place(types: ["Connection"]),
+            name: "place",
+            value: [
+              "middle",
+            ],
+          )
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Functions.ClientPlace",
+            setting: "place",
+            value: ["middle"],
+            allowed: ["both", "first", "last"],
+          ),
+        ])
+        |> or_fail_with("Expected middle to be refused")
       },
     ),
     it("gives the optional sections that a team set by the name", fn() {
