@@ -1,4 +1,5 @@
-//// The check of `Naming.ListedVerb`: a function starts with a verb of the
+//// The check of `Naming.ListedVerb`: a function of `src`, public or
+//// private, starts with a verb of the
 //// table of the standards, or is named as the value that it gives. A name
 //// with no listed verb is reported only when the tool is sure that it
 //// breaks one of three conditions: the function gives one type that is
@@ -24,7 +25,7 @@ import dream_quality/internal/naming/return_types.{
   create_type_table, get_return_type,
 }
 import dream_quality/internal/syntax/names.{split_words}
-import glance.{type Definition, type Function, Public}
+import glance.{type Definition, type Function}
 import gleam/list.{any, contains, filter, filter_map, find, flat_map, last, map}
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -129,10 +130,6 @@ fn is_value_name_claim(named: Named) -> Bool {
 }
 
 fn is_provable_name(function: Function) -> Bool {
-  function.publicity == Public && is_provable_form(function)
-}
-
-fn is_provable_form(function: Function) -> Bool {
   function.name != "main" && has_words_and_parameters(function)
 }
 

@@ -52,8 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `Naming.ListedVerb`, from `listed_verb(verbs:, named_types:)`: each
-  public function starts with a verb of the table of the standards, or is
-  named as the value that it gives. The verbs are patterns from the
+  function of `src`, public or private, starts with a verb of the table
+  of the standards, or is named as the value that it gives. The verbs are patterns from the
   standards, such as `create_*` and `*_to_*`; the tool has none of its
   own. A name with no listed verb is reported when the tool is sure that
   the function gives a `Result`, an `Option`, a `List`, a tuple or a

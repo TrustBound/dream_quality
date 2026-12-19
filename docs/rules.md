@@ -1706,7 +1706,7 @@ src/listed_verb.gleam:11:1: [Naming.ListedVerb] strict_depth has no verb of your
 
 Each entry of `verbs` is a pattern of the whole name: `*` stands for any text, so `create_*` matches `create_user` and `*_to_*` matches `status_to_code`. The tool has no verbs of its own. A function with no listed verb is named as its value when it gives one type that is not a `Result`, an `Option` or a `List`, its name ends with the last word of that type (`max_depth_setting` for `IntSetting`), and no function of the package gives the same type with a verb. The one exception is the general maker of the type: a verb of `verbs` that ends with `*`, followed by the name of the type in snake case, such as `create_rule` for `Rule`. A type on `named_types` holds its own name, as a rule `NoNestedCase` made by `no_nested_case`, so its functions need not end with its last word.
 
-The rule reports a name only when it is sure. It leaves to a reader `main`, a name of one word, a function with no parameter, a function with no written return type, and a type alias, a type of another package, a type imported under another name or a type variable. It reads only the modules under `src`, so its input is always `AllFiles`.
+The rule reports a name only when it is sure. It leaves to a reader `main`, a name of one word, a function with no parameter, a function with no written return type, and a type alias, a type of another package, a type imported under another name or a type variable. It checks each function of the modules under `src`, public and private, and reads no test, so its input is always `AllFiles`.
 
 ## Docs.ModuleDoc
 

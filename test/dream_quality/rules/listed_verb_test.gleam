@@ -549,7 +549,50 @@ pub fn tests() -> TestSuite {
       |> have_problems([])
       |> or_fail_with("Expected no test function to count")
     }),
-    it("leaves a private function alone", fn() {
+    it(
+      "reports a private named value when another function gives its type with a verb",
+      fn() {
+        // Arrange
+        let sample =
+          create_cart(
+            "pub type Response {\n  Response(body: String)\n}\n\npub fn create_page_response(body: String) -> Response {\n  json_response(body)\n}\n\nfn json_response(body: String) -> Response {\n  Response(body:)\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, create_rule())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "fn json_response",
+            message: "json_response is named as its value, but create_page_response in shop/cart gives the same type with a verb: give each function of the type the same form",
+          )
+          |> set_path(cart_path),
+        ])
+        |> or_fail_with(
+          "Expected the private json_response to need the same form",
+        )
+      },
+    ),
+    it("leaves a private function with no parameter to a reader", fn() {
+      // Arrange
+      let sample =
+        create_cart(
+          "pub fn get_items(cart: Int) -> List(Int) {\n  [cart, ..default_items()]\n}\n\nfn default_items() -> List(Int) {\n  []\n}\n",
+        )
+
+      // Act
+      let problems = run_rule(sample, create_rule())
+
+      // Assert
+      problems
+      |> should
+      |> have_problems([])
+      |> or_fail_with("Expected the factory with no parameter to be a doubt")
+    }),
+    it("reports a private function with no verb", fn() {
       // Arrange
       let sample =
         create_cart(
@@ -562,8 +605,14 @@ pub fn tests() -> TestSuite {
       // Assert
       problems
       |> should
-      |> have_problems([])
-      |> or_fail_with("Expected only public functions to be checked")
+      |> have_problems([
+        create_expected_problem(
+          at: "fn open_items",
+          message: "open_items has no verb of your table, and it gives a List, not one value: start the name with the verb of its job",
+        )
+        |> set_path(cart_path),
+      ])
+      |> or_fail_with("Expected the private function to need a verb")
     }),
   ])
 }

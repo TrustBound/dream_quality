@@ -208,8 +208,8 @@ pub fn name_words(max_words max_words: Int) -> Rule {
   |> set_int(max_words_setting(), max_words)
 }
 
-/// Makes the rule `Naming.ListedVerb`: each public function starts with a
-/// verb of your table, or is named as the value that it gives. The table
+/// Makes the rule `Naming.ListedVerb`: each function, public or private,
+/// starts with a verb of your table, or is named as the value that it gives. The table
 /// comes from your standards: the tool has no verbs of its own.
 ///
 /// A function with no listed verb is named as its value when three things
