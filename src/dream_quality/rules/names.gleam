@@ -246,10 +246,11 @@ pub fn name_words(max_words max_words: Int) -> Rule {
 /// /// The standards of a team with the rule `Naming.ListedVerb`.
 /// pub fn create_shop_standards() -> Standards {
 ///   create_standards()
-///   |> add_rule(listed_verb(
-///     verbs: ["create_*", "get_*", "set_*", "*_to_*"],
-///     named_types: ["Rule"],
-///   ))
+///   |> add_rule(
+///     listed_verb(verbs: ["create_*", "get_*", "set_*", "*_to_*"], named_types: [
+///       "Rule",
+///     ]),
+///   )
 /// }
 /// ```
 pub fn listed_verb(
