@@ -60,7 +60,7 @@ import gleam/list.{
   index_map, key_find, last, length, map, sort, take,
 }
 import gleam/option.{None, Some, to_result, unwrap}
-import gleam/result.{try}
+import gleam/result.{partition, try}
 import gleam/string.{lowercase, slice, starts_with, trim_end, uppercase}
 
 /// How the module uses each name: every `Variable`, and the ones in the
@@ -2518,10 +2518,9 @@ fn check_written_return(
 fn get_choice_findings(
   found: Result(List(Finding), UnknownChoice),
 ) -> List(Finding) {
-  case found {
-    Ok(findings) -> findings
-    Error(unknown) -> [
-      create_file_finding("gleam.toml", message: format_unknown_choice(unknown)),
-    ]
-  }
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_file_finding("gleam.toml", message: _))
+  |> append(flatten(findings), _)
 }

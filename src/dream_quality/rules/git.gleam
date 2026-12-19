@@ -35,7 +35,7 @@ import gleam/list.{
   fold, map, reverse, take_while, unique, wrap,
 }
 import gleam/option.{type Option, None, Some, then}
-import gleam/result.{try, unwrap}
+import gleam/result.{partition, try, unwrap}
 import gleam/string.{
   drop_end, drop_start, ends_with, join, length, lowercase, replace, slice,
   split, split_once, starts_with, trim, trim_end, trim_start, uppercase,
@@ -3393,24 +3393,22 @@ fn get_path_case_choices() -> Choices(LetterCase) {
 fn get_choice_findings(
   found: Result(List(MessageFinding), UnknownChoice),
 ) -> List(MessageFinding) {
-  case found {
-    Ok(findings) -> findings
-    Error(unknown) -> [
-      create_message_finding(line: 1, message: format_unknown_choice(unknown)),
-    ]
-  }
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_message_finding(line: 1, message: _))
+  |> append(flatten(findings), _)
 }
 
 /// The findings, or one finding with the words of an unknown choice.
 fn get_repository_choice_findings(
   found: Result(List(Finding), UnknownChoice),
 ) -> List(Finding) {
-  case found {
-    Ok(findings) -> findings
-    Error(unknown) -> [
-      create_file_finding("gleam.toml", message: format_unknown_choice(unknown)),
-    ]
-  }
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_file_finding("gleam.toml", message: _))
+  |> append(flatten(findings), _)
 }
 
 fn format_footer(footer: BreakingFooter) -> String {

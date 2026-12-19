@@ -3,8 +3,8 @@
 //// it by the name of the setting, and never runs as the default.
 
 import dream_quality.{
-  type Rule, SettingValueUnknown, create_texts_setting, set_texts,
-  validate_rules,
+  type Rule, GoodExampleReported, SettingValueUnknown, create_example,
+  create_texts_setting, set_examples, set_texts, validate_rules,
 }
 import dream_quality/rules/code.{client_place}
 import dream_quality/rules/git.{
@@ -327,6 +327,88 @@ pub fn tests() -> TestSuite {
           ),
         ])
         |> or_fail_with("Expected middle to be refused")
+      },
+    ),
+    it(
+      "reports the unknown place on a good example, never runs the default",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            client_place(types: ["Connection"]),
+            name: "place",
+            value: [
+              "middle",
+            ],
+          )
+          |> set_examples([
+            create_example(
+              path: "src/shop.gleam",
+              bad: "pub fn save(id: Int, connection: Connection, total: Int) -> Int {\n  id + total\n}\n",
+              good: "pub fn save(connection: Connection, id: Int) -> Int {\n  id\n}\n",
+            ),
+          ])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Functions.ClientPlace",
+            setting: "place",
+            value: ["middle"],
+            allowed: ["both", "first", "last"],
+          ),
+          GoodExampleReported(
+            rule: "Functions.ClientPlace",
+            path: "src/shop.gleam",
+          ),
+        ])
+        |> or_fail_with("Expected the check to report the unknown place")
+      },
+    ),
+    it(
+      "reports the unknown type_case on a good title, never runs the default",
+      fn() {
+        // Arrange
+        let rule =
+          set_by_name(
+            commit_title(create_title_form(
+              types: ["feat"],
+              scope: OptionalScope,
+            )),
+            name: "type_case",
+            value: ["Any"],
+          )
+          |> set_examples([
+            create_example(
+              path: "COMMIT_EDITMSG",
+              bad: "add a cart",
+              good: "feat: add a cart",
+            ),
+          ])
+
+        // Act
+        let checked = validate_rules([rule])
+
+        // Assert
+        checked
+        |> should
+        |> be_error
+        |> be_equal([
+          SettingValueUnknown(
+            rule: "Git.CommitTitle",
+            setting: "type_case",
+            value: ["Any"],
+            allowed: ["exact", "any"],
+          ),
+          GoodExampleReported(rule: "Git.CommitTitle", path: "COMMIT_EDITMSG"),
+        ])
+        |> or_fail_with("Expected the check to report the unknown type_case")
       },
     ),
     it("gives the optional sections that a team set by the name", fn() {

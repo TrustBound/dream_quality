@@ -49,7 +49,7 @@ import gleam/list.{
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/pair
-import gleam/result.{is_ok, try}
+import gleam/result.{is_ok, partition, try}
 import gleam/set.{type Set, from_list, insert}
 import gleam/string.{
   contains as contains_text, drop_end, ends_with, length, split, starts_with,
@@ -1166,12 +1166,11 @@ fn read_internal_choices(
 fn get_choice_findings(
   found: Result(List(Finding), UnknownChoice),
 ) -> List(Finding) {
-  case found {
-    Ok(findings) -> findings
-    Error(unknown) -> [
-      create_file_finding("gleam.toml", message: format_unknown_choice(unknown)),
-    ]
-  }
+  let #(findings, unknown) = partition([found])
+  unknown
+  |> map(format_unknown_choice)
+  |> map(create_file_finding("gleam.toml", message: _))
+  |> append(flatten(findings), _)
 }
 
 fn find_item_findings(
