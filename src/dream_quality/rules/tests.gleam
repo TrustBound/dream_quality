@@ -40,7 +40,7 @@ import glance.{
 import gleam/int.{to_string}
 import gleam/list.{
   all, any, append, chunk, contains, filter, filter_map, find, find_map,
-  flat_map, length, map, reverse, sort, take_while,
+  flat_map, length, map, reverse, sort, take_while, wrap,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/result.{try}
@@ -803,7 +803,7 @@ fn find_modules_without_tests(
     |> filter(is_test)
     |> map(get_module_name)
   all
-  |> filter(needs_test)
+  |> filter(is_test_needed)
   |> filter_map(find_missing_test(_, tests))
 }
 
@@ -811,7 +811,7 @@ fn is_test(file: File) -> Bool {
   get_kind(file) == Test
 }
 
-fn needs_test(file: File) -> Bool {
+fn is_test_needed(file: File) -> Bool {
   is_public_source_module(file)
   && any(get_syntax(file).functions, is_public_function)
 }
@@ -1030,10 +1030,10 @@ fn is_between_statements(
   line: SourceLine,
   statements: List(Statement),
 ) -> Bool {
-  !any(statements, holds_byte(_, line.byte))
+  !any(statements, has_byte(_, line.byte))
 }
 
-fn holds_byte(statement: Statement, byte: Int) -> Bool {
+fn has_byte(statement: Statement, byte: Int) -> Bool {
   let span = get_statement_span(statement)
   span.start <= byte && byte < span.end
 }
@@ -1052,14 +1052,10 @@ fn get_section_line(
   use comment <- try(get_comment_text(trimmed))
   let byte =
     line.byte + get_utf8_byte_count(line.text) - get_utf8_byte_count(trimmed)
-  let candidates = append(check.runs, map(check.sections, wrap_word))
+  let candidates = append(check.runs, map(check.sections, wrap))
   candidates
   |> find(is_named_by(comment, _))
   |> result.map(create_section_line(_, byte))
-}
-
-fn wrap_word(word: String) -> List(String) {
-  [word]
 }
 
 fn get_comment_text(line: String) -> Result(String, Nil) {
@@ -1138,14 +1134,14 @@ fn get_word_repeat(
   word: String,
   lines: List(SectionLine),
 ) -> Result(String, Nil) {
-  case filter(lines, holds_word(_, word)) {
+  case filter(lines, has_word(_, word)) {
     [first, second, ..] as holding ->
       Ok(format_repeat_message(first, second:, times: length(holding)))
     _ -> Error(Nil)
   }
 }
 
-fn holds_word(line: SectionLine, word: String) -> Bool {
+fn has_word(line: SectionLine, word: String) -> Bool {
   contains(line.words, word)
 }
 
@@ -1260,12 +1256,13 @@ fn get_order_message(
   sections: List(String),
 ) -> Result(String, Nil) {
   case lines {
-    [first, second, ..rest] -> check_pair_order(first, second, rest:, sections:)
+    [first, second, ..rest] ->
+      find_order_message(first, second, rest:, sections:)
     _ -> Error(Nil)
   }
 }
 
-fn check_pair_order(
+fn find_order_message(
   first: SectionLine,
   second: SectionLine,
   rest rest: List(SectionLine),
@@ -1308,11 +1305,11 @@ fn get_empty_message(
 ) -> Result(String, Nil) {
   case lines {
     [] -> Error(Nil)
-    [line, ..rest] -> check_line_has_statement(line, rest:, starts:)
+    [line, ..rest] -> find_empty_message(line, rest:, starts:)
   }
 }
 
-fn check_line_has_statement(
+fn find_empty_message(
   line: SectionLine,
   rest rest: List(SectionLine),
   starts starts: List(Int),

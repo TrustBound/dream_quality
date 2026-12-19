@@ -56,6 +56,7 @@ import gleam/list.{
   reverse, take,
 }
 import gleam/option.{type Option, None, Some}
+import gleam/pair.{map_second, new}
 import gleam/result.{unwrap} as _
 import gleam/string.{
   pad_start, replace, to_graphemes, to_utf_codepoints, utf_codepoint_to_int,
@@ -377,7 +378,7 @@ fn create_reference(name: String, ids: List(String)) -> Json {
 fn create_notification(diagnostic: Diagnostic, folder folder: String) -> Json {
   object([
     #("level", json.string("error")),
-    #("message", create_text(escape_braces(diagnostic.message))),
+    #("message", create_text(serialize_braces(diagnostic.message))),
     #(
       "locations",
       preprocessed_array(get_diagnostic_locations(diagnostic, folder:)),
@@ -421,7 +422,7 @@ fn create_result(
         #("ruleId", json.string(problem.rule)),
         #("ruleIndex", json.int(get_index(ids, problem.rule))),
         #("level", json.string(get_level(problem.severity))),
-        #("message", create_text(escape_braces(problem.message))),
+        #("message", create_text(serialize_braces(problem.message))),
         #(
           "locations",
           preprocessed_array([
@@ -454,10 +455,10 @@ fn get_fixes_field(
 /// file is one change of that file, so the edits keep their order.
 fn create_fix(fixed: ProblemFix, folder folder: String) -> Json {
   object([
-    #("description", create_text(escape_braces(fixed.fix.title))),
+    #("description", create_text(serialize_braces(fixed.fix.title))),
     #(
       "artifactChanges",
-      array(group_edits(fixed.fix.edits), create_change(_, folder:)),
+      array(split_edits_by_path(fixed.fix.edits), create_change(_, folder:)),
     ),
     #("properties", object(get_safety_fields(fixed.fix.safety))),
   ])
@@ -465,10 +466,10 @@ fn create_fix(fixed: ProblemFix, folder folder: String) -> Json {
 
 /// The edits in runs of the same file, in their order, each run with
 /// its path.
-fn group_edits(edits: List(Edit)) -> List(#(String, List(Edit))) {
+fn split_edits_by_path(edits: List(Edit)) -> List(#(String, List(Edit))) {
   edits
   |> fold([], add_edit)
-  |> map(reverse_run)
+  |> map(map_second(_, reverse))
   |> reverse
 }
 
@@ -485,10 +486,6 @@ fn add_edit(
     ]
     _ -> [#(edit.path, [edit]), ..runs]
   }
-}
-
-fn reverse_run(run: #(String, List(Edit))) -> #(String, List(Edit)) {
-  #(run.0, reverse(run.1))
 }
 
 fn create_change(run: #(String, List(Edit)), folder folder: String) -> Json {
@@ -562,13 +559,9 @@ fn create_location(
 /// index", never shows.
 fn get_index(ids: List(String), name: String) -> Int {
   ids
-  |> index_map(pair_with_index)
+  |> index_map(new)
   |> key_find(name)
   |> unwrap(-1)
-}
-
-fn pair_with_index(id: String, index: Int) -> #(String, Int) {
-  #(id, index)
 }
 
 /// The column in UTF-16 code units of a grapheme column on its line. A
@@ -597,25 +590,26 @@ fn add_codepoint_units(total: Int, codepoint: UtfCodepoint) -> Int {
 /// the package comes first.
 fn path_to_uri(path: String, folder folder: String) -> String {
   case path {
-    "/" <> _ -> "file://" <> encode_path(path)
-    _ -> encode_path(folder <> path)
+    "/" <> _ -> "file://" <> serialize_path(path)
+    _ -> serialize_path(folder <> path)
   }
 }
 
-fn encode_path(path: String) -> String {
+fn serialize_path(path: String) -> String {
   path
   |> from_string
-  |> encode_bytes("")
+  |> serialize_path_bytes("")
 }
 
-fn encode_bytes(bytes: BitArray, encoded: String) -> String {
+fn serialize_path_bytes(bytes: BitArray, encoded: String) -> String {
   case bytes {
-    <<byte, rest:bytes>> -> encode_bytes(rest, encoded <> encode_byte(byte))
+    <<byte, rest:bytes>> ->
+      serialize_path_bytes(rest, encoded <> serialize_path_byte(byte))
     _ -> encoded
   }
 }
 
-fn encode_byte(byte: Int) -> String {
+fn serialize_path_byte(byte: Int) -> String {
   case is_kept_byte(byte) {
     True -> get_ascii(byte)
     False -> "%" <> pad_start(to_base16(byte), to: 2, with: "0")
@@ -649,7 +643,7 @@ fn get_ascii(byte: Int) -> String {
   |> unwrap("")
 }
 
-fn escape_braces(text: String) -> String {
+fn serialize_braces(text: String) -> String {
   text
   |> replace("{", "{{")
   |> replace("}", "}}")

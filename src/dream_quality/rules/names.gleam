@@ -356,12 +356,12 @@ fn find_property(
     ],
       [Expression(FieldAccess(container: Variable(name:, ..), label:, ..))]
       if name == parameter
-    -> check_property_name(file, function, type_name:, field: label)
+    -> find_property_name_problem(file, function, type_name:, field: label)
     _, _ -> Error(Nil)
   }
 }
 
-fn check_property_name(
+fn find_property_name_problem(
   file: File,
   function: Function,
   type_name type_name: String,
@@ -451,12 +451,12 @@ fn find_banned_first_word(
   let function = definition.definition
   case split_once(function.name, "_") {
     Ok(#(first, rest)) if rest != "" ->
-      check_first_word(file, function, first, words)
+      find_first_word_problem(file, function, first, words)
     Ok(_) | Error(Nil) -> Error(Nil)
   }
 }
 
-fn check_first_word(
+fn find_first_word_problem(
   file: File,
   function: Function,
   first first: String,
@@ -496,11 +496,11 @@ fn find_gets_from_storage_in_file(
   let module = get_syntax(file)
   let table = create_import_table(module, walk_bound_names(module))
   module.functions
-  |> filter(starts_with_get)
+  |> filter(is_get_name)
   |> filter_map(find_get_from_storage(file, _, table:, storage:))
 }
 
-fn starts_with_get(definition: Definition(Function)) -> Bool {
+fn is_get_name(definition: Definition(Function)) -> Bool {
   starts_with(definition.definition.name, "get_")
 }
 
