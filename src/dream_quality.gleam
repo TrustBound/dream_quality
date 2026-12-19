@@ -365,7 +365,8 @@ pub type BodyLine {
 /// person typed can be a comment that the commit never gets.
 ///
 /// Read it with `get_comment_lines` and `is_removed_by_git`. Make one with
-/// `create_comments` or `create_checked_comments`.
+/// `create_removed_comments`, `create_kept_comments` or
+/// `create_checked_comments`.
 pub opaque type Comments {
   Comments(lines: List(String), removal: Removal)
 }
@@ -997,23 +998,32 @@ type ExampleUnchecked {
   NoKindToRead
 }
 
-/// Makes the comments of a message: the lines that Git takes for
-/// comments, and whether Git removes them. With `removed: False`, Git can
-/// keep them, so a rule must not report a line as gone.
+/// Makes the comments of a message that Git removes: the lines that Git
+/// takes for comments are gone from the message that it keeps, so a rule
+/// may report a line among them as gone.
 ///
 /// Returns the comments, for a `Message` in a test of a rule of messages.
+/// `create_kept_comments` states the other fact, and
+/// `create_checked_comments` finds the fact out only when a rule asks.
 ///
 /// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
-///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+///   create_checked_comments, create_kept_comments, create_removed_comments,
+///   get_comment_lines, is_removed_by_git,
 /// }
 ///
 /// /// The comment lines of a message in a test of a rule, which Git removes.
 /// pub fn get_removed_comments() -> #(List(String), Bool) {
-///   let comments =
-///     create_comments(["# Please enter the commit message."], removed: True)
+///   let comments = create_removed_comments(["# Please enter the commit message."])
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines that Git can keep, such as the lines of a message that
+/// /// git commit --cleanup=verbatim writes.
+/// pub fn get_kept_comments() -> #(List(String), Bool) {
+///   let comments = create_kept_comments(["# Please enter the commit message."])
 ///   #(get_comment_lines(comments), is_removed_by_git(comments))
 /// }
 ///
@@ -1024,8 +1034,49 @@ type ExampleUnchecked {
 ///   |> is_removed_by_git
 /// }
 /// ```
-pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
-  Comments(lines:, removal: Known(removed:))
+pub fn create_removed_comments(lines: List(String)) -> Comments {
+  Comments(lines:, removal: Known(removed: True))
+}
+
+/// Makes the comments of a message that Git can keep: the lines that Git
+/// takes for comments may stay in the message, as with
+/// `git commit --cleanup=verbatim`, so a rule must not report a line among
+/// them as gone.
+///
+/// Returns the comments, for a `Message` in a test of a rule of messages.
+/// `create_removed_comments` states the other fact, and
+/// `create_checked_comments` finds the fact out only when a rule asks.
+///
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_quality.{
+///   create_checked_comments, create_kept_comments, create_removed_comments,
+///   get_comment_lines, is_removed_by_git,
+/// }
+///
+/// /// The comment lines of a message in a test of a rule, which Git removes.
+/// pub fn get_removed_comments() -> #(List(String), Bool) {
+///   let comments = create_removed_comments(["# Please enter the commit message."])
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines that Git can keep, such as the lines of a message that
+/// /// git commit --cleanup=verbatim writes.
+/// pub fn get_kept_comments() -> #(List(String), Bool) {
+///   let comments = create_kept_comments(["# Please enter the commit message."])
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines whose removal the tool finds out only when a rule asks.
+/// /// Here the check gives the answer that it is handed.
+/// pub fn is_removal_checked(answer: Bool) -> Bool {
+///   create_checked_comments(["# On branch main"], check: fn() { answer })
+///   |> is_removed_by_git
+/// }
+/// ```
+pub fn create_kept_comments(lines: List(String)) -> Comments {
+  Comments(lines:, removal: Known(removed: False))
 }
 
 /// Makes the comments of a message whose removal the tool finds out only
@@ -1039,13 +1090,20 @@ pub fn create_comments(lines: List(String), removed removed: Bool) -> Comments {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+///   create_checked_comments, create_kept_comments, create_removed_comments,
+///   get_comment_lines, is_removed_by_git,
 /// }
 ///
 /// /// The comment lines of a message in a test of a rule, which Git removes.
 /// pub fn get_removed_comments() -> #(List(String), Bool) {
-///   let comments =
-///     create_comments(["# Please enter the commit message."], removed: True)
+///   let comments = create_removed_comments(["# Please enter the commit message."])
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines that Git can keep, such as the lines of a message that
+/// /// git commit --cleanup=verbatim writes.
+/// pub fn get_kept_comments() -> #(List(String), Bool) {
+///   let comments = create_kept_comments(["# Please enter the commit message."])
 ///   #(get_comment_lines(comments), is_removed_by_git(comments))
 /// }
 ///
@@ -1072,13 +1130,20 @@ pub fn create_checked_comments(
 ///
 /// ```gleam
 /// import dream_quality.{
-///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+///   create_checked_comments, create_kept_comments, create_removed_comments,
+///   get_comment_lines, is_removed_by_git,
 /// }
 ///
 /// /// The comment lines of a message in a test of a rule, which Git removes.
 /// pub fn get_removed_comments() -> #(List(String), Bool) {
-///   let comments =
-///     create_comments(["# Please enter the commit message."], removed: True)
+///   let comments = create_removed_comments(["# Please enter the commit message."])
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines that Git can keep, such as the lines of a message that
+/// /// git commit --cleanup=verbatim writes.
+/// pub fn get_kept_comments() -> #(List(String), Bool) {
+///   let comments = create_kept_comments(["# Please enter the commit message."])
 ///   #(get_comment_lines(comments), is_removed_by_git(comments))
 /// }
 ///
@@ -1104,13 +1169,20 @@ pub fn get_comment_lines(comments: Comments) -> List(String) {
 ///
 /// ```gleam
 /// import dream_quality.{
-///   create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+///   create_checked_comments, create_kept_comments, create_removed_comments,
+///   get_comment_lines, is_removed_by_git,
 /// }
 ///
 /// /// The comment lines of a message in a test of a rule, which Git removes.
 /// pub fn get_removed_comments() -> #(List(String), Bool) {
-///   let comments =
-///     create_comments(["# Please enter the commit message."], removed: True)
+///   let comments = create_removed_comments(["# Please enter the commit message."])
+///   #(get_comment_lines(comments), is_removed_by_git(comments))
+/// }
+///
+/// /// Comment lines that Git can keep, such as the lines of a message that
+/// /// git commit --cleanup=verbatim writes.
+/// pub fn get_kept_comments() -> #(List(String), Bool) {
+///   let comments = create_kept_comments(["# Please enter the commit message."])
 ///   #(get_comment_lines(comments), is_removed_by_git(comments))
 /// }
 ///

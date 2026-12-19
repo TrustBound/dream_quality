@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- Breaking: `create_comments(lines, removed:)` is two makers with no Bool:
+  `create_removed_comments(lines)` for comments that Git removes, and
+  `create_kept_comments(lines)` for comments that Git can keep.
+  `create_checked_comments` still finds the fact out when a rule asks.
 - Breaking: `add_exception(standards, rule, file:, reason:)` takes the
   rule value, the same value that `add_rule` takes, in place of its name
   as text. A misspelt rule no longer compiles. `validate_standards` still
@@ -765,7 +769,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0 files.
 - `Message` has the field `comments`, of the opaque type `Comments`: the
   lines that Git takes for comments and removes, with `no_comments`,
-  `create_comments`, `create_checked_comments`, `get_comment_lines` and
+  `create_removed_comments`, `create_kept_comments`,
+  `create_checked_comments`, `get_comment_lines` and
   `is_removed_by_git`. `Git.CommitSections` says when a heading is a line
   that Git removes, and names the repair `commit.cleanup scissors`. It says
   so only when the tool knows it: `core.commentChar auto`, a word that

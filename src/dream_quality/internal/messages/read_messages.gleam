@@ -7,7 +7,7 @@ import dream_quality.{
   type Comments, type LineBelowTitle, type Message, type MessageKind,
   type SourceMessage, BranchName, Commit, EmptyLineBelowTitle, FixupCommit,
   MergeCommit, Message, NothingBelowTitle, PullRequest, SourceMessage,
-  create_checked_comments, create_comments, create_message, no_comments,
+  create_checked_comments, create_kept_comments, create_message, no_comments,
 }
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, GitNotStarted, NoRepository,
@@ -179,7 +179,7 @@ fn is_cleanup_certain() -> Bool {
 fn create_read_comments(lines: List(String), picked picked: Bool) -> Comments {
   case lines, picked {
     [], _ -> no_comments
-    _, True -> create_comments(lines, removed: False)
+    _, True -> create_kept_comments(lines)
     _, False -> create_checked_comments(lines, check: is_cleanup_certain)
   }
 }
