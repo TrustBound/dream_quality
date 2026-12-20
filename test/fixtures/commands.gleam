@@ -389,6 +389,12 @@ pub type SnippetMain {
   PackageMain
 }
 
+/// The branch of this checkout, for `--branch`: the head branch of a pull
+/// request or the pushed branch on GitHub Actions, where Git has a detached
+/// commit, or the branch that Git has checked out.
+@external(erlang, "branch_name_ffi", "load_branch_name")
+pub fn load_branch_name() -> String
+
 /// The base of a check of this repository: the branch of the remote that
 /// `scripts/dream-standards-ref` names, as `make check` and CI read it.
 pub fn load_standards_base() -> String {

@@ -9,7 +9,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   KitchenSinkStandards, LineOneTextRule, MissingFilesRule, OurStandards,
-  RulesStandards, WarningStandards, load_standards_base,
+  RulesStandards, WarningStandards, load_branch_name, load_standards_base,
 }
 import fixtures/golden.{
   cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
@@ -30,6 +30,7 @@ import fixtures/projects.{
   create_config_package, create_package_with, create_pkgmix, create_warn_package,
 }
 import matchers/exit_code.{exit_code}
+import matchers/exit_with_code.{exit_with_code}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_cli_in.{run_cli_in}
@@ -709,9 +710,14 @@ pub fn tests() -> TestSuite {
     it("passes its own code with the rules of its own standards", fn() {
       // Arrange: the run checks the package and the commits of the branch
       // from its base, the branch that scripts/dream-standards-ref names, as
-      // make check and CI do. The repo's own standards write no document:
-      // the run of the Dream rule set writes AGENTS.md and the template.
-      let arguments = ["check", "--base=" <> load_standards_base()]
+      // make check and CI do. It names the branch, because CI checks out a
+      // detached commit. The repo's own standards write no document: the
+      // run of the Dream rule set writes AGENTS.md and the template.
+      let arguments = [
+        "check",
+        "--base=" <> load_standards_base(),
+        "--branch=" <> load_branch_name(),
+      ]
 
       // Act
       let result =
@@ -721,8 +727,7 @@ pub fn tests() -> TestSuite {
 
       // Assert
       result
-      |> exit_code()
-      |> be_equal(0)
+      |> exit_with_code(0)
       |> or_fail_with("Expected the tool's own code and commits to pass")
     }),
     it("gives a parse failure in SARIF when --reporter=sarif comes first", fn() {
