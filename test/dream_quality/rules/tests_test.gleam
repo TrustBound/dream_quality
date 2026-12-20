@@ -2109,6 +2109,39 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Tests.TestFileForModule: each public module with a public function has a test file.
     group("Tests.TestFileForModule", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, test_file_for_module())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "this module has a public function, and no test file test/shop/internal/price_test.gleam: add the tests of the module there",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("accepts a Gleam file in no src folder, which is no module", fn() {
         // Arrange
         let sample =
@@ -2151,6 +2184,10 @@ pub fn tests() -> TestSuite {
               path: "examples/shop/src/shop/cart.gleam",
               source: "pub fn get_total() -> Int {\n  0\n}\n",
             )
+            |> add_file(
+              path: "examples/shop/gleam.toml",
+              source: "name = \"shop\"\n",
+            )
 
           // Act
           let problems = run_rule(sample, test_file_for_module())
@@ -2177,6 +2214,7 @@ pub fn tests() -> TestSuite {
             path: "test/src/helpers.gleam",
             source: "pub fn get_total() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, test_file_for_module())
@@ -2198,6 +2236,7 @@ pub fn tests() -> TestSuite {
             path: "test/shop/price_test.gleam",
             source: "pub fn tests() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, test_file_for_module())
@@ -2288,6 +2327,7 @@ pub fn tests() -> TestSuite {
             path: "test/cart_test.gleam",
             source: "pub fn tests() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, test_file_for_module())

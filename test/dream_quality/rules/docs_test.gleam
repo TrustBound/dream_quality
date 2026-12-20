@@ -6,7 +6,9 @@ import dream_quality/rules/docs.{
   constant_doc, constructor_doc, function_doc, function_example, module_doc,
   type_doc,
 }
-import dream_quality/sample.{create_expected_problem, run_rule}
+import dream_quality/sample.{
+  add_file, create_expected_problem, create_sample, run_rule, set_path,
+}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -17,12 +19,46 @@ pub fn tests() -> TestSuite {
   describe("dream_quality/rules/docs", [
     // The rule Docs.ConstantDoc: each public constant in `src` has a doc comment.
     group("Docs.ConstantDoc", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub const limit = 1\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub const limit = 1\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, constant_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub const limit",
+            message: "the public constant limit has no doc comment: add one that says what it is",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a public constant with no doc comment", fn() {
         // Arrange
         let sample =
           create_kit_sample_with(name: "shop", kind: Source, lines: [
             "pub const tax_rate = 20",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constant_doc())
@@ -124,6 +160,7 @@ pub fn tests() -> TestSuite {
               "@target(javascript)",
               "pub const limit = 20",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, constant_doc())
@@ -143,6 +180,39 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.ConstructorDoc: each constructor of a public type in `src` has a doc comment.
     group("Docs.ConstructorDoc", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "/// A cart.\npub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "/// A cart.\npub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, constructor_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub type Cart",
+            message: "the constructor Cart has no doc comment: add one that says when it is used",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports each constructor with no doc comment", fn() {
         // Arrange
         let sample =
@@ -155,6 +225,7 @@ pub fn tests() -> TestSuite {
             "  Sent",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -186,6 +257,7 @@ pub fn tests() -> TestSuite {
             "  )",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -284,6 +356,39 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.FunctionDoc: each public function in `src` has a doc comment.
     group("Docs.FunctionDoc", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "the public function get_one has no doc comment: add one that says what it does and what it returns",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a public function with no doc comment", fn() {
         // Arrange
         let sample =
@@ -297,6 +402,7 @@ pub fn tests() -> TestSuite {
             "  2",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -324,6 +430,7 @@ pub fn tests() -> TestSuite {
             "  2",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -350,6 +457,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -433,6 +541,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -461,6 +570,7 @@ pub fn tests() -> TestSuite {
             "  int.add(1, 0)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -541,6 +651,7 @@ pub fn tests() -> TestSuite {
               "  \"now\"",
               "}",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, function_doc())
@@ -560,6 +671,39 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.FunctionExample: the doc comment of each public function in `src` has a block of Gleam code.
     group("Docs.FunctionExample", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "/// Gives one.\npub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "/// Gives one.\npub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_example())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "the doc comment of get_one has no Gleam example: add one with its imports",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a doc comment with no Gleam block", fn() {
         // Arrange
         let sample =
@@ -569,6 +713,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -592,6 +737,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -620,6 +766,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -801,6 +948,39 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.TypeDoc: each public type in `src` has a doc comment.
     group("Docs.TypeDoc", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, type_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub type Cart",
+            message: "the public type Cart has no doc comment: add one that says what it holds",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a public type with no doc comment", fn() {
         // Arrange
         let sample =
@@ -810,6 +990,7 @@ pub fn tests() -> TestSuite {
             "  Cart(total: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())
@@ -832,6 +1013,7 @@ pub fn tests() -> TestSuite {
             "pub type Total =",
             "  Int",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())

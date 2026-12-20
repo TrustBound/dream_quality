@@ -158,6 +158,84 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Modules.InternalFolders: a hidden module is in the folder of its job.
     group("Modules.InternalFolders", [
+      it("takes the folder of a pattern that ends in /**", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/private/**\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, internal_folders())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "shop/private/price is directly in private/: move it into the folder of its job, as shop/private/<job>/price",
+          ),
+        ])
+        |> or_fail_with("Expected the folder of the pattern")
+      }),
+      it("takes no folder from a pattern with a sign in its folder", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/web_internal/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/*_internal/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, internal_folders())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([])
+        |> or_fail_with("Expected no folder from the pattern")
+      }),
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, internal_folders())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "shop/private/price is directly in private/: move it into the folder of its job, as shop/private/<job>/price",
+          )
+          |> set_path("src/shop/private/price.gleam"),
+        ])
+        |> or_fail_with("Expected only the module that gleam.toml hides")
+      }),
       it("reports a module directly in internal", fn() {
         // Arrange
         let sample =
@@ -166,6 +244,7 @@ pub fn tests() -> TestSuite {
             kind: Source,
             lines: ["pub fn encode() -> Int {", "  0", "}"],
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, internal_folders())
@@ -222,6 +301,47 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Modules.NoModuleAndFolder: no name is both a public module and a public folder.
     group("Modules.NoModuleAndFolder", [
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/private/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, no_module_and_folder())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "shop/internal is a public module, and shop/internal/ is a folder of public modules: give the module or the folder another name",
+          )
+          |> set_path("src/shop/internal.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the folder of modules that gleam.toml leaves public",
+        )
+      }),
       it("reports a module that is also a folder", fn() {
         // Arrange
         let sample =
@@ -233,6 +353,7 @@ pub fn tests() -> TestSuite {
             path: "src/shop/http/client.gleam",
             source: "pub fn create() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, no_module_and_folder())
