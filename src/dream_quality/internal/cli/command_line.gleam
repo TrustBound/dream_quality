@@ -84,6 +84,7 @@ import dream_quality/internal/messages/read_messages.{
   load_messages, no_message_flags,
 }
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
+import dream_quality/internal/report/lines.{format_diagnostic}
 import dream_quality/internal/report/rule_changes.{
   add_rule_package, get_rule_changes,
 }
@@ -285,6 +286,12 @@ type Prepared {
 }
 
 /// The files of a run, and what the run found on the way to them.
+/// The first check of `fix`: the outcome of each file, and why the check
+/// could not read or parse a file.
+type FixCheck {
+  FixCheck(outcomes: List(FileOutcome), failures: List(Diagnostic))
+}
+
 type RunFiles {
   RunFiles(
     files: List(PackageFile),
@@ -1394,8 +1401,31 @@ fn run_fix(
   let run = PackageRun(..run, root:)
   let targets = list.map(targets, get_absolute_path)
   let old_files = get_old_files(run, CompareOnly)
+  let first = get_moved_outcomes(root, run, targets)
+  case first.failures {
+    [] -> run_checked_fix(first, run:, targets:, flags:, old_files:)
+    failures -> format_check_failures(failures)
+  }
+}
+
+/// `fix` from a first check that read and parsed each file.
+fn run_checked_fix(
+  first: FixCheck,
+  run run: PackageRun,
+  targets targets: List(String),
+  flags flags: FixFlags,
+  old_files old_files: OldFiles,
+) -> CliOutcome {
+  let outcomes =
+    omit_recorded_fixes(
+      first.outcomes,
+      root: run.root,
+      run:,
+      flags:,
+      old_files:,
+    )
   let outcome =
-    run_fixes(root:, flags:, check: run_open_fix_check(
+    run_fixes(root: run.root, flags:, outcomes:, check: run_open_fix_check(
       _,
       run:,
       targets:,
@@ -1403,6 +1433,17 @@ fn run_fix(
       old_files:,
     ))
   CliOutcome(exit_code: outcome.exit_code, output: outcome.output)
+}
+
+/// A first check that could not read or parse each file stops `fix`: no
+/// proof covers such a file. The lines are those of a plain check, and the
+/// exit code is the one of a check with a diagnostic.
+fn format_check_failures(failures: List(Diagnostic)) -> CliOutcome {
+  CliOutcome(
+    exit_code: 2,
+    output: "fix wrote nothing: the check could not read or parse these files:\n"
+      <> join(list.map(failures, format_diagnostic), "\n"),
+  )
 }
 
 /// The fixes of the problems that the baseline records stay out, unless
@@ -1417,7 +1458,7 @@ fn run_open_fix_check(
   flags flags: FixFlags,
   old_files old_files: OldFiles,
 ) -> List(FileOutcome) {
-  get_moved_outcomes(root, run, targets)
+  get_moved_outcomes(root, run, targets).outcomes
   |> omit_recorded_fixes(root:, run:, flags:, old_files:)
 }
 
@@ -1477,19 +1518,25 @@ fn omit_recorded_problems(
   recorded recorded: List(Problem),
   root root: String,
 ) -> FileOutcome {
-  case outcome.report {
-    Ok(report) ->
-      FileOutcome(
-        ..outcome,
-        report: Ok(
-          LintReport(
-            ..report,
-            fixes: list.filter(report.fixes, is_open_fix(_, recorded:, root:)),
-          ),
-        ),
-      )
-    Error(_) -> outcome
-  }
+  FileOutcome(
+    ..outcome,
+    report: result.map(outcome.report, omit_recorded_fixes_of_report(
+      _,
+      recorded:,
+      root:,
+    )),
+  )
+}
+
+fn omit_recorded_fixes_of_report(
+  report: LintReport,
+  recorded recorded: List(Problem),
+  root root: String,
+) -> LintReport {
+  LintReport(
+    ..report,
+    fixes: list.filter(report.fixes, is_open_fix(_, recorded:, root:)),
+  )
 }
 
 fn is_open_fix(
@@ -1514,21 +1561,38 @@ fn get_moved_outcomes(
   root: String,
   run run: PackageRun,
   targets targets: List(String),
-) -> List(FileOutcome) {
+) -> FixCheck {
   let moved = PackageRun(..run, root:)
   let files =
     get_run_files(moved, list.map(targets, set_target_root(_, run.root, root)))
-
-  run_package(
-    files.files,
-    run.rules,
-    types: load_run_types(root, get_valid_rules(run.rules)),
-  ).files
-  |> apply_file_exceptions(
-    files: files.files,
-    exceptions: standards.get_file_exceptions(run.standards),
-    rules: get_valid_rules(run.rules),
+  let outcomes =
+    run_package(
+      files.files,
+      run.rules,
+      types: load_run_types(root, get_valid_rules(run.rules)),
+    ).files
+    |> apply_file_exceptions(
+      files: files.files,
+      exceptions: standards.get_file_exceptions(run.standards),
+      rules: get_valid_rules(run.rules),
+    )
+  FixCheck(
+    outcomes:,
+    failures: flatten([
+      files.expansion.diagnostics,
+      files.walked.diagnostics,
+      files.texts.diagnostics,
+      filter_map(outcomes, get_outcome_failure),
+    ]),
   )
+}
+
+/// The diagnostic of a file that the check could not read or parse.
+fn get_outcome_failure(outcome: FileOutcome) -> Result(Diagnostic, Nil) {
+  case outcome.report {
+    Ok(_) -> Error(Nil)
+    Error(error) -> Ok(diagnostics.format_lint_error(error, outcome.read_path))
+  }
 }
 
 /// A file that the paths name, that is not a Gleam module, and that no

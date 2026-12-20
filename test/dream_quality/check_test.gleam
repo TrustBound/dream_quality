@@ -25,6 +25,7 @@ import fixtures/stand_in_git.{load_git_questions, save_git_stand_in}
 import gleam/string.{contains, drop_start, slice}
 import simplifile.{
   create_directory_all, create_symlink, delete, is_file, set_permissions_octal,
+  write,
 }
 import snippets/doc/check_states.{create_checked_run, describe_check}
 
@@ -1355,6 +1356,50 @@ pub fn tests() -> TestSuite {
         |> be_equal(#(2, True))
         |> or_fail_with("Expected the cause, not a baseline that is up to date")
       }),
+      it(
+        "names a closed downloaded file that the run on the start of the branch needs",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck_start_closed_package", [
+              #(
+                "src/shop.gleam",
+                "//// The prices of the shop.\n\npub fn get_price(open: Bool, member: Bool) -> Int {\n  case open {\n    True ->\n      case member {\n        True -> 1\n        False -> 2\n      }\n    False -> 0\n  }\n}\n",
+              ),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ =
+            run_in_vm(
+              arguments: ["baseline", "record", "Lint.NoNestedCase"],
+              standards: TypedBaselineStandards(root:),
+            )
+          start_repository(root)
+          start_branch(root, "feature")
+          let closed = root <> "/build/packages/extra/closed.bin"
+          let assert Ok(Nil) =
+            create_directory_all(root <> "/build/packages/extra")
+          let assert Ok(Nil) = write(closed, "closed")
+          let assert Ok(Nil) = set_permissions_octal(closed, 0o000)
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["check"],
+              standards: TypedBaselineStandards(root:),
+            )
+          let assert Ok(Nil) = set_permissions_octal(closed, 0o644)
+
+          // Assert
+          outcome.output
+          |> should
+          |> be_equal(
+            "Baseline: 1 problem in 1 file\nThe rules that read types were not compared with the commit where the branch began, so each of their problems that has its line counts as old. At that commit, could not copy "
+            <> closed
+            <> ": Permission denied.\nNo problems. standards_baseline/rules.jsonl is up to date.",
+          )
+          |> or_fail_with("Expected the closed downloaded file to stop the run")
+        },
+      ),
       it(
         "names both causes when no run on the start of the branch can read it",
         fn() {

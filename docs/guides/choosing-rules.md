@@ -43,6 +43,27 @@ pub fn create_shop_standards() -> Standards {
 }
 ```
 
+In this example, `src/price.gleam` holds a `case` three levels deep. `max_depth: 2` allows a `case` inside a `case`, so the rule reports the third one, on line 6.
+
+### The code that the rule checks <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/price.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+
+```gleam
+pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
+  case size {
+    1 ->
+      case color {
+        1 ->
+          case is_sale {
+            True -> 5
+            False -> 10
+          }
+        _ -> 12
+      }
+    _ -> 20
+  }
+}
+```
+
 3. Run `gleam run -m our_standards` from the package root. You get a group for the rule, with one line for each place that it finds.
 
 ### A report of one rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
