@@ -163,7 +163,7 @@ fn apply_lines(
   found found: Bool,
   mode mode: BaselineMode,
 ) -> BaselineOutcome {
-  let items = read_items(run, old)
+  let items = load_items(run, old)
   let stored = old
   case apply_moves(old, items:, root: run.root, old_files: run.old_files) {
     Ok(old) -> apply_moved_lines(run, stored:, old:, items:, found:, mode:)
@@ -272,7 +272,7 @@ fn create_branch_base(
   old old: Dict(String, List(BaselineLine)),
   kept kept: List(Placed),
 ) -> CheckBase {
-  let items = read_items(run, old)
+  let items = load_items(run, old)
   BranchBase(
     placed: append(
       map(run.problems, create_placed(_, items:, root: run.root)),
@@ -603,7 +603,7 @@ fn set_gone(
 
 /// The definitions of each file that has a problem, an exception or a
 /// line of the baseline, and that is there, by its path from the root.
-fn read_items(
+fn load_items(
   run: BaselineRun,
   old: Dict(String, List(BaselineLine)),
 ) -> Dict(String, List(Item)) {

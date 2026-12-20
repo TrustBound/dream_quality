@@ -208,8 +208,8 @@ pub fn max_name_words(max_words max_words: Int) -> Rule {
   |> set_int(max_words_setting(), max_words)
 }
 
-/// Makes the rule `Naming.ListedVerb`: each function, public or private,
-/// starts with a verb of your table, or is named as the value that it gives. The table
+/// Makes the rule `Naming.ListedVerb`: each function, public or private, starts
+/// with a verb of your table, or is named as the value that it gives. The table
 /// comes from your standards: the tool has no verbs of its own.
 ///
 /// A function with no listed verb is named as its value when three things
@@ -232,7 +232,10 @@ pub fn max_name_words(max_words max_words: Int) -> Rule {
 /// of one word, a function with no parameter, a function with no written
 /// return type, and a type alias, a type of another package or a type
 /// variable. A reader also checks that such a function only makes its
-/// value.
+/// value. The rule does not check the words in front of the last word of
+/// the type, so a name such as `read_hidden_modules` for `HiddenModules`
+/// passes when no other function gives that type with a verb. To report
+/// such a verb, list it in `Naming.BannedFirstWords`.
 ///
 /// Returns the rule with the settings `verbs`, patterns of the whole name
 /// such as `create_*` or `*_to_*`, and `named_types`.

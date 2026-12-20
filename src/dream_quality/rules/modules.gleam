@@ -23,7 +23,7 @@ import dream_quality/internal/hidden/attributes.{type ItemFacts, get_item_facts}
 import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
 import dream_quality/internal/hidden/visibility.{
   Hidden, Unknown, Visible, find_unplaced_findings, get_hidden_folders,
-  is_visible, read_package_hidden_modules,
+  is_visible, parse_package_hidden_modules,
 }
 import dream_quality/internal/settings/choices.{
   type Choices, type UnknownChoice, Choices, create_choices_setting,
@@ -786,7 +786,7 @@ fn find_module_directly_in_folders(
   texts: Texts,
 ) -> Result(Finding, Nil) {
   let module = get_module_name(file)
-  read_package_hidden_modules(texts, path: get_path(file))
+  parse_package_hidden_modules(texts, path: get_path(file))
   |> get_hidden_folders
   |> find(is_directly_in(module, _))
   |> result.map(create_folder_finding(file, module:, folder: _))
