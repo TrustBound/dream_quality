@@ -853,7 +853,7 @@ fn copy_downloaded(root: String, copy: String) -> Result(Nil, FixError) {
   )
   case found {
     True ->
-      convert_folder_copy_error(copy_folder(
+      convert_copy_error_to_fix_error(copy_folder(
         at: packages,
         to: copy <> "/build/packages",
       ))
@@ -895,7 +895,7 @@ fn copy_entry(
   let to = copy <> "/" <> entry
   use folder <- try(convert_file_error_to_fix_error(is_directory(from), from))
   case folder {
-    True -> convert_folder_copy_error(copy_folder(at: from, to:))
+    True -> convert_copy_error_to_fix_error(copy_folder(at: from, to:))
     False -> convert_file_error_to_fix_error(copy_file(at: from, to:), from)
   }
 }
@@ -2298,13 +2298,13 @@ fn remove_stale_copies() -> Nil
 @external(erlang, "dream_quality_fix", "get_compiled_code")
 fn get_compiled_code(folder: String) -> List(#(String, String))
 
-fn convert_folder_copy_error(
+fn convert_copy_error_to_fix_error(
   result: Result(Nil, FolderCopyError),
 ) -> Result(Nil, FixError) {
-  result.map_error(result, convert_folder_failure)
+  result.map_error(result, convert_copy_failure_to_fix_error)
 }
 
-fn convert_folder_failure(error: FolderCopyError) -> FixError {
+fn convert_copy_failure_to_fix_error(error: FolderCopyError) -> FixError {
   CopyFailed(error.path, error.cause)
 }
 

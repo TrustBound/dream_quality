@@ -21,8 +21,8 @@ pub fn copy_folder(
   at from: String,
   to to: String,
 ) -> Result(Nil, FolderCopyError) {
-  use Nil <- try(name_failure(create_directory_all(to), to))
-  use names <- try(name_failure(read_directory(from), from))
+  use Nil <- try(convert_file_error_to_copy_error(create_directory_all(to), to))
+  use names <- try(convert_file_error_to_copy_error(read_directory(from), from))
   try_each(names, copy_entry(_, from:, to:))
 }
 
@@ -33,14 +33,21 @@ fn copy_entry(
 ) -> Result(Nil, FolderCopyError) {
   let source = from <> "/" <> name
   let target = to <> "/" <> name
-  use folder <- try(name_failure(is_directory(source), source))
+  use folder <- try(convert_file_error_to_copy_error(
+    is_directory(source),
+    source,
+  ))
   case folder {
     True -> copy_folder(at: source, to: target)
-    False -> name_failure(copy_file(at: source, to: target), source)
+    False ->
+      convert_file_error_to_copy_error(
+        copy_file(at: source, to: target),
+        source,
+      )
   }
 }
 
-fn name_failure(
+fn convert_file_error_to_copy_error(
   result: Result(a, FileError),
   path: String,
 ) -> Result(a, FolderCopyError) {
