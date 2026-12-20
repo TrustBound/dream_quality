@@ -158,6 +158,36 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Modules.InternalFolders: a hidden module is in the folder of its job.
     group("Modules.InternalFolders", [
+      it(
+        "says that it cannot place a module beside a pattern that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, internal_folders())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
       it("takes the folder of a pattern that ends in /**", fn() {
         // Arrange
         let sample =
@@ -268,6 +298,7 @@ pub fn tests() -> TestSuite {
             kind: Source,
             lines: ["pub fn encode() -> Int {", "  0", "}"],
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, internal_folders())
@@ -286,6 +317,7 @@ pub fn tests() -> TestSuite {
             kind: Source,
             lines: ["pub fn encode() -> Int {", "  0", "}"],
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, internal_folders())
@@ -301,6 +333,36 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Modules.NoModuleAndFolder: no name is both a public module and a public folder.
     group("Modules.NoModuleAndFolder", [
+      it(
+        "says that it cannot place a module beside a pattern that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, no_module_and_folder())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
       it("follows the internal_modules of gleam.toml", fn() {
         // Arrange
         let sample =
@@ -381,6 +443,7 @@ pub fn tests() -> TestSuite {
             path: "src/shop/http.gleam",
             source: "pub fn create() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, no_module_and_folder())
@@ -402,6 +465,7 @@ pub fn tests() -> TestSuite {
             path: "src/shop/internal/http/codec.gleam",
             source: "pub fn create() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, no_module_and_folder())
@@ -423,6 +487,7 @@ pub fn tests() -> TestSuite {
             path: "src/shop/https/client.gleam",
             source: "pub fn create() -> Int {\n  0\n}\n",
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, no_module_and_folder())

@@ -14,7 +14,7 @@ import dream_quality.{
 }
 import dream_quality/internal/hidden/test_uses.{find_hidden_uses}
 import dream_quality/internal/hidden/visibility.{
-  is_visible, read_package_hidden_modules,
+  find_unplaced_findings, is_visible,
 }
 import dream_quality/internal/settings/setting_texts.{find_rule_texts}
 import dream_quality/internal/syntax/byte.{
@@ -195,10 +195,15 @@ pub fn one_matcher_per_file(type_name type_name: String) -> Rule {
 /// input is always all files, and the paths of the run must hold the tests. A
 /// module that the line `internal_modules` of the `gleam.toml` of its package
 /// hides, or a module under `<package>/internal/` when it has no such line, is
-/// hidden, and a module with only types or constants has nothing to call, so
-/// they need no test file. A Gleam file in no `src` folder is no module, so it
-/// needs no test file. A function with `@internal` is not in the docs, so it
-/// does not count as a public function.
+/// hidden. When `gleam.toml` cannot say whether a module is hidden, because it
+/// is missing or does not parse, or because a pattern has `?`, `[`, `{`, `\` or
+/// `!` or a `**` that may or may not match the module, the rule gives one
+/// problem on `gleam.toml` that names the modules and the patterns, and reports
+/// nothing else for those modules. A hidden module needs no test file, and
+/// neither does a module with only types or constants, which has nothing to
+/// call. A Gleam file in no `src` folder is no module, so it needs no test
+/// file. A function with `@internal` is not in the docs, so it does not count
+/// as a public function.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -810,30 +815,26 @@ fn find_modules_without_tests(
     all
     |> filter(is_test)
     |> map(get_module_name)
-  all
-  |> filter(is_test_needed(_, texts))
+  let needed = filter(all, is_test_needed)
+  needed
+  |> filter(is_visible(_, texts:))
   |> filter_map(find_missing_test(_, tests))
+  |> append(find_unplaced_findings(needed, texts:), _)
 }
 
 fn is_test(file: File) -> Bool {
   get_kind(file) == Test
 }
 
-fn is_test_needed(file: File, texts: Texts) -> Bool {
-  is_public_source_module(file, texts)
+/// A module of `src` with a public function, which needs a test file when
+/// Gleam leaves it public.
+fn is_test_needed(file: File) -> Bool {
+  is_source_under_src(file)
   && any(get_syntax(file).functions, is_public_function)
 }
 
-fn is_public_source_module(file: File, texts: Texts) -> Bool {
-  get_kind(file) == Source && is_public_under_src(file, texts)
-}
-
-fn is_public_under_src(file: File, texts: Texts) -> Bool {
-  is_under_src(split(get_path(file), "/"))
-  && is_visible(
-    read_package_hidden_modules(texts, path: get_path(file)),
-    get_module_name(file),
-  )
+fn is_source_under_src(file: File) -> Bool {
+  get_kind(file) == Source && is_under_src(split(get_path(file), "/"))
 }
 
 /// Whether a folder of the path is `src`. A file is a `Source` file when

@@ -2,21 +2,25 @@
 //// and each public function, type, constructor and constant in `src` has a
 //// `///` comment. No rule is on until a team adds it to its standards.
 ////
-//// A hidden module needs no doc comment for its public items. The rules
-//// read which modules are hidden from the line `internal_modules` of the
-//// `gleam.toml` of their package; without the line, Gleam hides the
-//// modules under `<package>/internal/`.
+//// A hidden module needs no doc comment for its public items. The rules read
+//// which modules are hidden from the line `internal_modules` of the
+//// `gleam.toml` of their package; without the line, Gleam hides the modules
+//// under `<package>/internal/`. When `gleam.toml` cannot say whether a module
+//// is hidden, because it is missing or does not parse, or because a pattern
+//// has `?`, `[`, `{`, `\` or `!` or a `**` that may or may not match the
+//// module, each rule gives one problem on `gleam.toml` that names the modules
+//// and the patterns, and reports nothing else for those modules.
 
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, type TextFile,
   type Texts, type TextsSetting, OnModules, OnModulesAndTexts, OnTexts, Source,
   add_fix, create_file_finding, create_finding, create_line_finding, create_rule,
-  create_text_finding, create_texts_setting, get_files, get_kind,
-  get_module_name, get_path, get_paths, get_source, get_syntax, get_text,
-  get_text_files, get_text_path, get_texts, set_ordered, set_texts,
+  create_text_finding, create_texts_setting, get_files, get_kind, get_paths,
+  get_source, get_syntax, get_text, get_text_files, get_text_path, get_texts,
+  set_ordered, set_texts,
 }
 import dream_quality/internal/hidden/visibility.{
-  is_visible, read_package_hidden_modules,
+  find_unplaced_findings, is_visible,
 }
 import dream_quality/internal/rule_fixes/guide_contents.{get_contents_fix}
 import dream_quality/internal/rule_fixes/section_order.{
@@ -728,22 +732,27 @@ fn find_functions_without_doc(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files, texts), find_functions_without_doc_in_file)
+  find_public_item_findings(
+    files,
+    texts:,
+    find: find_functions_without_doc_in_file,
+  )
 }
 
-/// The files of `src` that Gleam surely leaves public, by the line
-/// `internal_modules` of the `gleam.toml` of their package or by its
-/// default.
-fn get_public_files(files: Files, texts: Texts) -> List(File) {
-  files
-  |> get_files
-  |> filter(is_source)
-  |> filter(is_public_module(_, texts))
-}
-
-fn is_public_module(file: File, texts: Texts) -> Bool {
-  read_package_hidden_modules(texts, path: get_path(file))
-  |> is_visible(get_module_name(file))
+/// The findings of `find` in each file of `src` that Gleam surely leaves
+/// public, by the line `internal_modules` of the `gleam.toml` of its
+/// package or by its default, and one finding for each `gleam.toml` that
+/// cannot place a module.
+fn find_public_item_findings(
+  files: Files,
+  texts texts: Texts,
+  find find: fn(File) -> List(Finding),
+) -> List(Finding) {
+  let sources = files |> get_files |> filter(is_source)
+  sources
+  |> filter(is_visible(_, texts:))
+  |> flat_map(find)
+  |> append(find_unplaced_findings(sources, texts:), _)
 }
 
 fn create_doc_file(file: File) -> DocFile {
@@ -842,7 +851,7 @@ fn find_types_without_doc(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files, texts), find_types_without_doc_in_file)
+  find_public_item_findings(files, texts:, find: find_types_without_doc_in_file)
 }
 
 fn find_types_without_doc_in_file(file: File) -> List(Finding) {
@@ -898,9 +907,10 @@ fn find_constructors_without_doc(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(
-    get_public_files(files, texts),
-    find_constructors_without_doc_in_file,
+  find_public_item_findings(
+    files,
+    texts:,
+    find: find_constructors_without_doc_in_file,
   )
 }
 
@@ -954,7 +964,11 @@ fn find_constants_without_doc(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files, texts), find_constants_without_doc_in_file)
+  find_public_item_findings(
+    files,
+    texts:,
+    find: find_constants_without_doc_in_file,
+  )
 }
 
 fn find_constants_without_doc_in_file(file: File) -> List(Finding) {
@@ -1036,9 +1050,10 @@ fn find_functions_without_example(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(
-    get_public_files(files, texts),
-    find_functions_without_example_in_file,
+  find_public_item_findings(
+    files,
+    texts:,
+    find: find_functions_without_example_in_file,
   )
 }
 

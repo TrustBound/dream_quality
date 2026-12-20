@@ -7,19 +7,19 @@ import dream_quality.{
   get_text_path,
 }
 import dream_quality/internal/files/glob.{is_match}
-import dream_quality/internal/hidden/visibility.{get_strict_pattern}
+import dream_quality/internal/hidden/visibility.{
+  get_pattern_line, get_strict_pattern,
+}
 import dream_quality/internal/syntax/toml_strings.{format_parse_error}
 import dream_quality/internal/system/failure.{
   type Failure, format_failure, get_toml_array, require_toml_text,
 }
 import gleam/dict.{type Dict, from_list}
-import gleam/list.{
-  any, filter, filter_map, find, flat_map, index_map, map, try_map,
-}
-import gleam/option
-import gleam/result.{map as map_result, try, unwrap}
+import gleam/list.{any, filter, filter_map, flat_map, map, try_map}
+import gleam/option.{unwrap}
+import gleam/result.{try}
 import gleam/string.{
-  contains, drop_end, drop_start, ends_with, replace, split, starts_with,
+  contains, drop_end, drop_start, ends_with, replace, starts_with,
 }
 import tom.{type ParseError, type Toml, parse}
 
@@ -118,7 +118,7 @@ fn get_hidden_config(
 ) -> Result(#(String, List(String)), Failure) {
   use package <- try(require_toml_text(toml, key: ["name"], path:))
   use items <- try(get_toml_array(toml, key: ["internal_modules"], path:))
-  use texts <- try(try_map(option.unwrap(items, []), get_pattern_text(_, path)))
+  use texts <- try(try_map(unwrap(items, []), get_pattern_text(_, path)))
   Ok(#(package, texts))
 }
 
@@ -138,28 +138,6 @@ fn create_hidden_pattern(
     pattern: replace(text, "$PACKAGE", package),
     line: get_pattern_line(file, text),
   )
-}
-
-/// The first line of the file that holds the pattern in quotes, or line 1.
-fn get_pattern_line(file: TextFile, text: String) -> Int {
-  get_text(file)
-  |> split("\n")
-  |> index_map(create_numbered_line)
-  |> find(has_quoted_text(_, text))
-  |> map_result(get_line_number)
-  |> unwrap(1)
-}
-
-fn create_numbered_line(text: String, index: Int) -> #(Int, String) {
-  #(index + 1, text)
-}
-
-fn has_quoted_text(line: #(Int, String), text: String) -> Bool {
-  contains(line.1, "\"" <> text <> "\"") || contains(line.1, "'" <> text <> "'")
-}
-
-fn get_line_number(line: #(Int, String)) -> Int {
-  line.0
 }
 
 fn is_readable(pattern: HiddenPattern) -> Bool {

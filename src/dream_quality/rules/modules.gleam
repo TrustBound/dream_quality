@@ -22,8 +22,8 @@ import dream_quality/internal/fix/imports.{
 import dream_quality/internal/hidden/attributes.{type ItemFacts, get_item_facts}
 import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
 import dream_quality/internal/hidden/visibility.{
-  Hidden, Unknown, Visible, get_hidden_folders, is_visible,
-  read_package_hidden_modules,
+  Hidden, Unknown, Visible, find_unplaced_findings, get_hidden_folders,
+  is_placed, is_visible, read_package_hidden_modules,
 }
 import dream_quality/internal/settings/choices.{
   type Choices, type UnknownChoice, Choices, create_choices_setting,
@@ -148,8 +148,13 @@ pub fn part_order(order order: List(FilePart)) -> Rule {
 /// Returns the rule. It has no setting. It reads all modules of `src` together,
 /// so its input is always all files. A module that the line `internal_modules`
 /// of the `gleam.toml` of its package hides, or a module under
-/// `<package>/internal/` when it has no such line, is hidden. The main module
-/// of the package, such as `app` with the folder `app/`, gets no report.
+/// `<package>/internal/` when it has no such line, is hidden. When `gleam.toml`
+/// cannot say whether a module is hidden, because it is missing or does not
+/// parse, or because a pattern has `?`, `[`, `{`, `\` or `!` or a `**` that may
+/// or may not match the module, the rule gives one problem on `gleam.toml` that
+/// names the modules and the patterns, and reports nothing else for those
+/// modules. The main module of the package, such as `app` with the folder
+/// `app/`, gets no report.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -179,12 +184,16 @@ pub fn no_module_and_folder() -> Rule {
 /// Makes the rule `Modules.InternalFolders`: a hidden module is in a folder
 /// of its job, as `app/internal/codec/array`, not directly in `internal/`.
 ///
-/// Returns the rule. It has no setting. It takes the folders of hidden
-/// modules from the line `internal_modules` of the `gleam.toml` of the
-/// package: the folder `F` of each pattern `F`, `F/*` or `F/**` with no
-/// other sign. Without the line, the folder is `<package>/internal`, as
-/// Gleam hides it. A pattern such as `app/*_internal` names no folder, so
-/// the rule checks no module of it.
+/// Returns the rule. It has no setting. It takes the folders of hidden modules
+/// from the line `internal_modules` of the `gleam.toml` of the package: the
+/// folder `F` of each pattern `F`, `F/*` or `F/**` with no other sign. Without
+/// the line, the folder is `<package>/internal`, as Gleam hides it. A pattern
+/// such as `app/*_internal` names no folder, so the rule checks no module of
+/// it. When `gleam.toml` cannot say whether a module is hidden, because it is
+/// missing or does not parse, or because a pattern has `?`, `[`, `{`, `\` or
+/// `!` or a `**` that may or may not match the module, the rule gives one
+/// problem on `gleam.toml` that names the modules and the patterns, and reports
+/// nothing else for those modules.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -719,20 +728,12 @@ fn find_modules_and_folders(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  let public =
-    files
-    |> get_files
-    |> filter(is_public_source(_, texts))
+  let sources = files |> get_files |> filter(is_source_file)
+  let public = filter(sources, is_visible(_, texts:))
   let names = map(public, get_module_name)
-  filter_map(public, find_module_and_folder(_, names))
-}
-
-fn is_public_source(file: File, texts: Texts) -> Bool {
-  get_kind(file) == Source
-  && is_visible(
-    read_package_hidden_modules(texts, path: get_path(file)),
-    get_module_name(file),
-  )
+  public
+  |> filter_map(find_module_and_folder(_, names))
+  |> append(find_unplaced_findings(sources, texts:), _)
 }
 
 /// A module in a folder, with a folder of public modules of its own name.
@@ -768,10 +769,11 @@ fn find_modules_directly_in_internal(
   texts: Texts,
   settings _settings: Settings,
 ) -> List(Finding) {
-  files
-  |> get_files
-  |> filter(is_source_file)
+  let sources = files |> get_files |> filter(is_source_file)
+  sources
+  |> filter(is_placed(_, texts:))
   |> filter_map(find_module_directly_in_folders(_, texts))
+  |> append(find_unplaced_findings(sources, texts:), _)
 }
 
 fn is_source_file(file: File) -> Bool {
