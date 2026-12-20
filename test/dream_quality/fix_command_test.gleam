@@ -1477,6 +1477,35 @@ money = { path = \"../money\" }
         "Expected the closed folder and the cause, not a refused path",
       )
     }),
+    it(
+      "names a folder that the check skips and that it cannot look in on the path of an edit",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "refused-skipped", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  0\n}\n"),
+            #("src/shop/price.gleam", "pub fn get_price() -> Int {\n  1\n}\n"),
+            #("deps/a.md", "1\n"),
+          ])
+        let assert Ok(Nil) = set_permissions_octal(root <> "/deps", 0o000)
+
+        // Act
+        let output = run_edit_path(root, "deps/a.md")
+        let assert Ok(Nil) = set_permissions_octal(root <> "/deps", 0o755)
+
+        // Assert
+        output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: could not read "
+          <> get_current_directory()
+          <> "/"
+          <> root
+          <> "/deps/a.md: Permission denied",
+        )
+        |> or_fail_with("Expected the path and the cause, not a refused path")
+      },
+    ),
     it("holds a fix when a file that it edits is not formatted", fn() {
       // Arrange
       let root =
