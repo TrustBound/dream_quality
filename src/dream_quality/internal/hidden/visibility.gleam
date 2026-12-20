@@ -21,8 +21,8 @@ import dream_quality.{
 import dream_quality/internal/files/glob.{is_match}
 import gleam/dict.{type Dict}
 import gleam/list.{
-  all, any, append, drop, filter, filter_map, find, flat_map, index_map, map,
-  reverse, take_while, unique,
+  all, any, append, drop, filter, filter_map, find, first, index_map, map,
+  partition, reverse, take_while, unique,
 }
 import gleam/result.{is_ok, replace_error, try, unwrap}
 import gleam/string.{
@@ -103,12 +103,6 @@ pub fn is_visible(file: File, texts texts: Texts) -> Bool {
   }
 }
 
-/// Tells whether the `gleam.toml` of the package of the file says whether
-/// Gleam hides its module.
-pub fn is_placed(file: File, texts texts: Texts) -> Bool {
-  !is_unplaced(file, texts)
-}
-
 /// The folders of hidden modules that the patterns name: the folder `F`
 /// of each pattern `F`, `F/*` or `F/**` with no other sign. A pattern such
 /// as `shop/*_internal` names no folder.
@@ -132,11 +126,7 @@ pub fn find_unplaced_findings(
   files: List(File),
   texts texts: Texts,
 ) -> List(Finding) {
-  let unplaced = filter(files, is_unplaced(_, texts))
-  unplaced
-  |> map(get_file_config)
-  |> unique
-  |> flat_map(find_package_findings(_, files: unplaced, texts:))
+  find_package_findings(filter(files, is_unplaced(_, texts)), texts:)
 }
 
 /// The text of a value of `gleam.toml`, when it is a text.
@@ -203,19 +193,24 @@ fn has_config(file: File, config: String) -> Bool {
   get_file_config(file) == config
 }
 
+/// One finding for the package of the first file, with the other files of
+/// that package, then the findings of the files of the other packages.
 fn find_package_findings(
-  config: String,
-  files files: List(File),
+  files: List(File),
   texts texts: Texts,
 ) -> List(Finding) {
-  case filter(files, has_config(_, config)) {
+  case files {
     [] -> []
-    [first, ..] as package ->
-      create_unplaced_finding(
-        read_config_hidden_modules(texts, config),
+    [first, ..rest] -> {
+      let config = get_file_config(first)
+      let #(package, others) = partition(rest, has_config(_, config))
+      read_config_hidden_modules(texts, config)
+      |> create_unplaced_finding(
         first:,
-        modules: map(package, get_module_name),
+        modules: map([first, ..package], get_module_name),
       )
+      |> append(find_package_findings(others, texts:))
+    }
   }
 }
 
@@ -245,10 +240,11 @@ fn create_unplaced_finding(
           <> " hidden: give the package a name, and write internal_modules as a list of texts",
       ),
     ]
-    HiddenModules(config:, patterns:, place: _) ->
+    HiddenModules(config:, patterns:, place: _) -> [
       patterns
       |> filter(is_unsure_pattern(_, modules))
-      |> create_pattern_findings(config, modules:)
+      |> create_pattern_finding(config, modules:),
+    ]
   }
 }
 
@@ -263,25 +259,27 @@ fn is_loose_only(module: String, pattern: String) -> Bool {
   is_loose_match(pattern, module) && !is_surely_hidden(pattern, module)
 }
 
-fn create_pattern_findings(
+fn create_pattern_finding(
   patterns: List(HiddenPattern),
   config: TextFile,
   modules modules: List(String),
-) -> List(Finding) {
-  case patterns {
-    [] -> []
-    [first, ..] -> [
-      create_text_finding(
-        config,
-        line: get_pattern_line(config, first.written),
-        message: "the rule cannot tell whether "
-          <> format_modules(modules)
-          <> " hidden, because it does not read "
-          <> format_patterns(patterns)
-          <> " of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
-      ),
-    ]
-  }
+) -> Finding {
+  create_text_finding(
+    config,
+    line: patterns
+      |> first
+      |> result.map(get_written_line(_, config))
+      |> unwrap(1),
+    message: "the rule cannot tell whether "
+      <> format_modules(modules)
+      <> " hidden, because it does not read "
+      <> format_patterns(patterns)
+      <> " of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+  )
+}
+
+fn get_written_line(pattern: HiddenPattern, config: TextFile) -> Int {
+  get_pattern_line(config, pattern.written)
 }
 
 /// The modules and the verb that agrees with them, as `shop/cart is` or

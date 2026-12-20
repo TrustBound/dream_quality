@@ -158,6 +158,31 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Modules.InternalFolders: a hidden module is in the folder of its job.
     group("Modules.InternalFolders", [
+      it("says that it cannot place a module when gleam.toml is missing", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/internal/codec.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, internal_folders())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "the rule cannot tell whether shop/internal/codec is hidden, because gleam.toml is missing: add the gleam.toml of the package",
+          )
+          |> set_path("src/shop/internal/codec.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected one finding on the module, and no folder finding",
+        )
+      }),
       it(
         "says that it cannot place a module beside a pattern that it does not read",
         fn() {
