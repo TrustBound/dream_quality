@@ -22,7 +22,7 @@ quality=$(cd "$(dirname "$0")/.." && pwd)
 ref=$(tr -d '[:space:]' <"$quality/scripts/dream-standards-ref")
 if [ -z "$ref" ]; then
   fail "scripts/dream-standards-ref names no ref." \
-    "write the branch or the tag of dream_standards in scripts/dream-standards-ref, such as release/0.1.0."
+    "write the branch or the tag of dream_standards in scripts/dream-standards-ref, such as 1.0.0."
 fi
 url=https://github.com/TrustBound/dream_standards.git
 target="$quality/build/dream_standards"
