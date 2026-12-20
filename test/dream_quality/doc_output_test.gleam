@@ -36,23 +36,6 @@ import snippets/init/package_changed.{create_shop_standards}
 import snippets/team_command.{get_team_standards}
 import team/long_function_name_failure
 
-const deep_source =
-  "pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
-  case size {
-    1 ->
-      case color {
-        1 ->
-          case is_sale {
-            True -> 5
-            False -> 10
-          }
-        _ -> 12
-      }
-    _ -> 20
-  }
-}
-"
-
 const flat_source =
   "pub fn get_price(size: Int) -> Int {
   size * 10
@@ -74,7 +57,8 @@ pub fn tests() -> TestSuite {
     group("the output blocks", [
       it("shows the report of one rule as a warning", fn() {
         // Arrange
-        let files = [#("src/price.gleam", deep_source)]
+        let assert Ok(source) = read("test/snippets/rules/price.gleam")
+        let files = [#("src/price.gleam", source)]
 
         // Act
         let output = run_after_init("one-rule", files:, snippet: OneRuleMain)
