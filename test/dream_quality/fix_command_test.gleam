@@ -331,8 +331,14 @@ pub fn tests() -> TestSuite {
       // Assert
       outcome.output
       |> should
-      |> be_equal("No fix to make.")
-      |> or_fail_with("Expected no fix in this repository")
+      |> contain_string(
+        "fix wrote nothing: the check could not read or parse these files:\n"
+        <> get_current_directory()
+        <> "/fixtures/bad.gleam:1:1: could not parse",
+      )
+      |> or_fail_with(
+        "Expected the check of this folder, which stops at its broken fixtures",
+      )
     }),
     it("refuses a file with changes that are not committed", fn() {
       // Arrange
@@ -1459,10 +1465,17 @@ money = { path = \"../money\" }
       let assert Ok(Nil) = set_permissions_octal(root <> "/docs", 0o755)
 
       // Assert
-      #(contains(output, "/docs/a.md"), contains(output, "Permission denied"))
+      output
       |> should
-      |> be_equal(#(True, True))
-      |> or_fail_with("Expected the path and the cause, not a refused path")
+      |> contain_string(
+        get_current_directory()
+        <> "/"
+        <> root
+        <> "/docs: could not read: Permission denied",
+      )
+      |> or_fail_with(
+        "Expected the closed folder and the cause, not a refused path",
+      )
     }),
     it("holds a fix when a file that it edits is not formatted", fn() {
       // Arrange
@@ -2384,6 +2397,95 @@ money = { path = \"../money\" }
         "Expected the closed file to stop the copy with its cause",
       )
     }),
+    it(
+      "stops with the failure of its check when it cannot list the package",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "unlisted-root", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          ])
+        let assert Ok(Nil) = set_permissions_octal(root, 0o300)
+        let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+          )
+        let assert Ok(Nil) = set_permissions_octal(root, 0o755)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: the check could not read or parse these files:\n"
+          <> get_current_directory()
+          <> "/"
+          <> root
+          <> ": could not read: Permission denied",
+        )
+        |> or_fail_with("Expected the failure of the check, not No fix to make")
+      },
+    ),
+    it("gives exit code 2 when its check cannot list the package", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "unlisted-root-exit", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let assert Ok(Nil) = set_permissions_octal(root, 0o300)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+      let assert Ok(Nil) = set_permissions_octal(root, 0o755)
+
+      // Assert
+      outcome.exit_code
+      |> should
+      |> be_equal(2)
+      |> or_fail_with("Expected the exit code of a check that could not read")
+    }),
+    it(
+      "stops with the failure of its check when one file of src is closed",
+      fn() {
+        // Arrange
+        let root =
+          create_fix_package(name: "one-closed-source", files: [
+            #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+            #("src/tax.gleam", "pub fn get_tax() -> Int {\n  1\n}\n"),
+          ])
+        let closed = root <> "/src/tax.gleam"
+        let assert Ok(Nil) = set_permissions_octal(closed, 0o000)
+        let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+        // Act
+        let outcome =
+          run_in_vm(
+            arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+            standards:,
+          )
+        let assert Ok(Nil) = set_permissions_octal(closed, 0o644)
+
+        // Assert
+        outcome.output
+        |> should
+        |> be_equal(
+          "fix wrote nothing: the check could not read or parse these files:\n"
+          <> get_current_directory()
+          <> "/"
+          <> closed
+          <> ": could not read: Permission denied",
+        )
+        |> or_fail_with("Expected the closed file, and no fix of the others")
+      },
+    ),
     it("names the cause when it cannot make the folder of the copy", fn() {
       // Arrange
       let root =
@@ -2537,7 +2639,7 @@ money = { path = \"../money\" }
       )
       |> or_fail_with("Expected the closed file at depth 3 to stop the copy")
     }),
-    it("names a closed folder inside a folder of the package", fn() {
+    it("stops at a closed folder inside a folder of the package", fn() {
       // Arrange
       let root =
         create_fix_package(name: "closed-inner-folder", files: [
@@ -2560,15 +2662,15 @@ money = { path = \"../money\" }
       outcome.output
       |> should
       |> be_equal(
-        "fix wrote nothing: could not copy "
+        "fix wrote nothing: the check could not read or parse these files:\n"
         <> get_current_directory()
         <> "/"
         <> closed
-        <> ": Permission denied",
+        <> ": could not read: Permission denied",
       )
       |> or_fail_with("Expected the closed folder to stop the copy")
     }),
-    it("names a broken link inside a folder of the package", fn() {
+    it("stops at a broken link inside a folder of the package", fn() {
       // Arrange
       let root =
         create_fix_package(name: "broken-link", files: [
@@ -2590,13 +2692,13 @@ money = { path = \"../money\" }
       outcome.output
       |> should
       |> be_equal(
-        "fix wrote nothing: could not copy "
+        "fix wrote nothing: the check could not read or parse these files:\n"
         <> get_current_directory()
         <> "/"
         <> link
-        <> ": No such file or directory",
+        <> ": could not read: No such file or directory",
       )
-      |> or_fail_with("Expected the broken link to stop the copy")
+      |> or_fail_with("Expected the broken link to stop the fix")
     }),
     it("fixes a package with an empty folder", fn() {
       // Arrange

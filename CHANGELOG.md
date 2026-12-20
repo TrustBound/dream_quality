@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- `fix` stops when its first check cannot read or parse a file: it
+  writes nothing, lists each such file with the words of a plain check,
+  and exits with code 2. Before, it dropped those failures, and could say
+  "No fix to make." for a package that it had not read.
 - `fix` stops with the path and the cause when its copy cannot read or
   write a file inside a folder of the package or of `build/packages`.
   Before, the copy left such a file out without a word, and the proofs
