@@ -8,6 +8,9 @@ import dream_quality.{
   type Safety, Safe, Suggestion, Unsafe,
 }
 import dream_quality/internal/engine/clock.{get_microseconds}
+import dream_quality/internal/files/folder_copy.{
+  type FolderCopyError, copy_folder,
+}
 import dream_quality/internal/files/root_paths.{join_root}
 import dream_quality/internal/fix/edits.{apply_edits, has_overlapping_edits}
 import dream_quality/internal/fix/halves.{type Search, Search, run_half_search}
@@ -37,9 +40,9 @@ import gleam/set.{type Set, from_list, size, union}
 import gleam/string.{join, split, starts_with, trim}
 import simplifile.{
   type FileError, type FileInfo, type FileType, Directory, Enoent, File, Symlink,
-  copy_directory, copy_file, create_directory_all, delete, delete_all,
-  describe_error, file_info_type, is_directory, is_file, link_info, read,
-  read_directory, rename, write,
+  copy_file, create_directory_all, delete, delete_all, describe_error,
+  file_info_type, is_directory, is_file, link_info, read, read_directory, rename,
+  write,
 }
 
 /// What the command line asks of `fix`.
@@ -850,13 +853,10 @@ fn copy_downloaded(root: String, copy: String) -> Result(Nil, FixError) {
   )
   case found {
     True ->
-      convert_file_error_to_fix_error(
-        copy_directory(
-          at: root <> "/build/packages",
-          to: copy <> "/build/packages",
-        ),
-        root <> "/build/packages",
-      )
+      convert_folder_copy_error(copy_folder(
+        at: packages,
+        to: copy <> "/build/packages",
+      ))
     False -> Ok(Nil)
   }
 }
@@ -894,11 +894,10 @@ fn copy_entry(
   let from = join_root(root, entry)
   let to = copy <> "/" <> entry
   use folder <- try(convert_file_error_to_fix_error(is_directory(from), from))
-  let copied = case folder {
-    True -> copy_directory(at: from, to:)
-    False -> copy_file(at: from, to:)
+  case folder {
+    True -> convert_folder_copy_error(copy_folder(at: from, to:))
+    False -> convert_file_error_to_fix_error(copy_file(at: from, to:), from)
   }
-  convert_file_error_to_fix_error(copied, from)
 }
 
 /// The proofs build the package for Erlang, so the package must have the
@@ -2298,6 +2297,16 @@ fn remove_stale_copies() -> Nil
 
 @external(erlang, "dream_quality_fix", "get_compiled_code")
 fn get_compiled_code(folder: String) -> List(#(String, String))
+
+fn convert_folder_copy_error(
+  result: Result(Nil, FolderCopyError),
+) -> Result(Nil, FixError) {
+  result.map_error(result, convert_folder_failure)
+}
+
+fn convert_folder_failure(error: FolderCopyError) -> FixError {
+  CopyFailed(error.path, error.cause)
+}
 
 fn convert_file_error_to_fix_error(
   result: Result(a, FileError),
