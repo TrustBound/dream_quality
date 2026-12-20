@@ -61,27 +61,27 @@ type HiddenPattern {
 /// The signs of a pattern that are not read.
 const unread_signs = ["?", "[", "{", "\\", "!"]
 
-/// Reads the patterns of the root package from the text `gleam.toml`.
+/// Parses the patterns of the root package from the text `gleam.toml`.
 ///
 /// Returns `MissingConfig` when there is no `gleam.toml`, and
 /// `UnreadableConfig` when it does not parse, names no package, or its line
 /// is not a list of texts.
-pub fn read_hidden_modules(texts: Texts) -> HiddenModules {
-  read_config_hidden_modules(texts, "gleam.toml")
+pub fn parse_hidden_modules(texts: Texts) -> HiddenModules {
+  parse_config_hidden_modules(texts, "gleam.toml")
 }
 
-/// Reads the patterns of the package of the file at `path`: the
+/// Parses the patterns of the package of the file at `path`: the
 /// `gleam.toml` beside its first folder `src`, `test` or `dev`, so that a
 /// module of a package inside the package follows its own `gleam.toml`. A
 /// file in no such folder is of the root package.
 ///
-/// Returns `MissingConfig` or `UnreadableConfig` as `read_hidden_modules`
+/// Returns `MissingConfig` or `UnreadableConfig` as `parse_hidden_modules`
 /// does.
-pub fn read_package_hidden_modules(
+pub fn parse_package_hidden_modules(
   texts: Texts,
   path path: String,
 ) -> HiddenModules {
-  read_config_hidden_modules(texts, get_package_config(path))
+  parse_config_hidden_modules(texts, get_package_config(path))
 }
 
 /// Whether Gleam hides the module, named as an import names it.
@@ -177,7 +177,7 @@ fn get_line_number(line: #(Int, String)) -> Int {
 }
 
 fn get_file_visibility(file: File, texts: Texts) -> Visibility {
-  read_package_hidden_modules(texts, path: get_path(file))
+  parse_package_hidden_modules(texts, path: get_path(file))
   |> get_visibility(get_module_name(file))
 }
 
@@ -204,7 +204,7 @@ fn find_package_findings(
     [first, ..rest] -> {
       let config = get_file_config(first)
       let #(package, others) = partition(rest, has_config(_, config))
-      read_config_hidden_modules(texts, config)
+      parse_config_hidden_modules(texts, config)
       |> create_unplaced_finding(
         first:,
         modules: map([first, ..package], get_module_name),
@@ -307,7 +307,7 @@ fn get_expanded(pattern: HiddenPattern) -> String {
   pattern.expanded
 }
 
-fn read_config_hidden_modules(texts: Texts, config: String) -> HiddenModules {
+fn parse_config_hidden_modules(texts: Texts, config: String) -> HiddenModules {
   case find(get_text_files(texts), has_text_path(_, config)) {
     Ok(file) -> file |> parse_config_patterns |> unwrap(UnreadableConfig(file))
     Error(Nil) -> MissingConfig(config)

@@ -396,9 +396,9 @@ pub type SnippetMain {
 pub fn load_branch_name() -> String
 
 /// The base of a check of this repository: the branch of the remote that
-/// `scripts/dream-standards-ref` names, as `make check` and CI read it.
+/// `scripts/base-branch` names, as `make check` and CI read it.
 pub fn load_standards_base() -> String {
-  let assert Ok(text) = read("scripts/dream-standards-ref")
+  let assert Ok(text) = read("scripts/base-branch")
   "origin/" <> trim(text)
 }
 

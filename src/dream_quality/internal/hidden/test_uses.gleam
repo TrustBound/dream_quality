@@ -16,7 +16,7 @@ import dream_quality/internal/hidden/items.{
   type InternalItem, ConstantItem, FunctionItem, TypeItem, get_internal_items,
 }
 import dream_quality/internal/hidden/visibility.{
-  type HiddenModules, Hidden, get_visibility, read_hidden_modules,
+  type HiddenModules, Hidden, get_visibility, parse_hidden_modules,
 }
 import dream_quality/internal/syntax/calls.{get_last_segment}
 import dream_quality/internal/syntax/names.{
@@ -68,7 +68,7 @@ pub fn find_hidden_uses(files: Files, texts: Texts) -> List(Finding) {
     Package(
       items: filter_map(sources, get_hidden_items),
       modules: map(sources, get_module_name),
-      hidden: read_hidden_modules(texts),
+      hidden: parse_hidden_modules(texts),
       erlang_files: filter(get_paths(texts), is_source_erlang_file),
     )
   all

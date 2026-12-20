@@ -17,7 +17,7 @@ import dream_quality/internal/hidden/items.{
   get_written_definitions,
 }
 import dream_quality/internal/hidden/visibility.{
-  type HiddenModules, type Visibility, get_visibility, read_hidden_modules,
+  type HiddenModules, type Visibility, get_visibility, parse_hidden_modules,
 }
 import dream_quality/internal/syntax/patterns.{walk_function_patterns}
 import dream_quality/internal/syntax/tree.{
@@ -54,7 +54,7 @@ type OtherCode {
 
 /// Gets the facts about each item with `@internal` of each module of `src`.
 pub fn get_item_facts(files: Files, texts: Texts) -> List(ItemFacts) {
-  let hidden = read_hidden_modules(texts)
+  let hidden = parse_hidden_modules(texts)
   let all = get_files(files)
   let others =
     list.append(

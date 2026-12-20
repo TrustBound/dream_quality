@@ -60,7 +60,7 @@ pub fn load_cleanup_flag() -> CleanupFlag {
 
 fn load_flag_of_git() -> CleanupFlag {
   let flag = {
-    use table <- try(read_processes() |> replace_error(ProcessTableUnread))
+    use table <- try(load_processes() |> replace_error(ProcessTableUnread))
     use git <- try(
       find_git(table, from: get_own_id(), steps: most_steps)
       |> replace_error(GitNotFound),
@@ -85,7 +85,7 @@ fn get_flag(arguments: String) -> CleanupFlag {
 
 /// The id, the parent and the program of each process. The program is the
 /// last column, so a path with a space stays whole.
-fn read_processes() -> Result(Dict(String, Process), Nil) {
+fn load_processes() -> Result(Dict(String, Process), Nil) {
   case
     run_program(
       "ps",
