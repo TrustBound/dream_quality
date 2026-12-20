@@ -73,6 +73,23 @@ Dream Quality comes with some rules that are ready to use. Each one is off until
 | 🔢 **Parameters without labels** | Reports a function with more of them than the number that you set. |
 | 🔬 **The public API** | Reports a public function that returns a function, a `String` or `Nil` error, a type that a user cannot import, or an error type that does not reach the shared error of your team. |
 
+These rows are 5 of the 88 optional rules, in 12 groups. [The list of all rules](docs/rules.md) has each one:
+
+| Group | Rules | What they check |
+| --- | --- | --- |
+| `Git` | 16 | commit messages, branch names, pull requests and the files in Git |
+| `Docs` | 15 | doc comments, the README, guides and links |
+| `Lint` | 14 | the code of each function |
+| `Functions` | 8 | parameters, return types, paths and the size of a function |
+| `Naming` | 7 | the words of names |
+| `Imports` | 7 | imports and dependencies |
+| `Tests` | 6 | the form of tests |
+| `Api` | 6 | the public API |
+| `Modules` | 4 | the order and the place of modules |
+| `Types` | 2 | the fields of types |
+| `Files` | 2 | the size and the presence of files |
+| `Erlang` | 1 | Erlang code |
+
 ### Exceptions with a reason
 
 [The exceptions guide](docs/guides/exceptions.md) turns off one rule on one line, and shows when an exception is a problem.
@@ -114,6 +131,29 @@ pub fn create_shop_standards() -> Standards {
 
 This is the file that `init` writes in `dev/our_standards.gleam` (see [Installation](#installation)), with one `add_rule` line and its imports. Run it with `gleam run -m our_standards`.
 
+Put this file in `src/price.gleam`:
+
+### The code that the rule checks <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/price.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#the-code-that-the-rule-checks-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```gleam
+pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
+  case size {
+    1 ->
+      case color {
+        1 ->
+          case is_sale {
+            True -> 5
+            False -> 10
+          }
+        _ -> 12
+      }
+    _ -> 20
+  }
+}
+```
+
+`max_depth: 2` allows a `case` inside a `case`. The third `case`, on line 6, is one level too deep.
+
 ### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
@@ -130,6 +170,30 @@ The first line names the rule, the count and the severity. Then each problem has
 ```text
 No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
 ```
+
+### Let fix repair a problem
+
+The Fix column of [the list of all rules](docs/rules.md) names the rules that `fix` repairs by itself: `Safe` or `Unsafe`. `Imports.NoNeedlessQualification` is one. Say that `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. Its fix adds `get_price` to `import shop/price`, and writes `get_price()`.
+
+### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/configuration.md#make-the-fixes-"><img align="right" alt="Guide: Configuration and the command line" title="Guide: Configuration and the command line" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```bash
+gleam run -m our_standards -- fix
+```
+
+`fix` makes the fixes in a copy of the package first, and writes them only when the copy passes each proof:
+
+### What fix says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/fix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/guides/configuration.md#what-fix-says-"><img align="right" alt="Guide: Configuration and the command line" title="Guide: Configuration and the command line" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+
+```text
+Fixed 1 problem in 1 file:
+  src/shop.gleam:4  Imports.NoNeedlessQualification  Import get_price
+
+In a copy, the tool proved: the code compiles with no new warning, the tests pass, the formatter changes nothing more, no rule has more problems in a file, the comments are the same, and a last run finds no other fix that it can make.
+The compiled code and the public interface are the same.
+```
+
+[Fix problems](docs/guides/configuration.md#fix-problems) lists each proof, and the options of `fix`.
 
 ## Installation
 
@@ -185,7 +249,7 @@ Dream Quality works on its own. You don't need the rest of Dream to use it.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The numbers of each rule on `main`, after each merge, are on [the branch standards-reports](https://github.com/TrustBound/dream_quality/blob/standards-reports/README.md).
+After each merge into `main`, the workflow `.github/workflows/standards-numbers.yml` saves the numbers of each rule on the branch `standards-reports`. It makes that branch at the first merge into `main`.
 
 ## License
 
