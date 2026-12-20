@@ -25,8 +25,8 @@ import fixtures/projects.{
   create_comment_repository, create_package_with, start_repository,
 }
 import fixtures/stand_in_ps.{
-  GitAbove, GitArgumentsFail, GitWithCleanup, GitWithNoArguments, JunkTable,
-  TableFails, save_ps_stand_in,
+  GitAbove, GitArgumentsFail, GitPastSteps, GitWithCleanup, GitWithNoArguments,
+  JunkTable, TableFails, save_ps_stand_in,
 }
 import fixtures/valid_rules.{create_valid_rules}
 import gleam/list.{each, last, map}
@@ -127,6 +127,20 @@ pub fn tests() -> TestSuite {
         |> should
         |> be_equal("No problems.")
         |> or_fail_with("Expected the answer of the check of the cleanup")
+      }),
+      it("stops looking for Git after the steps that it walks", fn() {
+        // Arrange
+        let environment =
+          save_ps_stand_in("build/stand-in-ps/cl-ps-far", GitPastSteps)
+
+        // Act
+        let output = run_message("cl-ps-far", config: [], environment:)
+
+        // Assert
+        output
+        |> should
+        |> be_equal("No problems.")
+        |> or_fail_with("Expected no answer from a Git past the steps")
       }),
       it("says nothing when the table of ps has no line for the tool", fn() {
         // Arrange
