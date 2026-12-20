@@ -4,9 +4,9 @@
 
 import dream_quality.{
   type Exception, type Problem, type SettingChange, type SettingValue,
-  OtherChange, ValueChange, format_setting_value, get_part, get_setting_name,
+  OtherChange, ValueChange, format_message_kind, format_setting_value, get_part,
+  get_setting_name,
 }
-import dream_quality/internal/report/sarif_bag.{get_kind_name}
 import dream_quality/result.{
   type Diagnostic, type DocumentState, type GonePlace, type RuleChange,
   type RuleFacts, type RuleInput, type RuleResult, type RunResult,
@@ -388,7 +388,7 @@ fn get_setting_parts(facts: RuleFacts) -> List(#(String, String)) {
 /// The kinds of message that a rule of messages reads.
 fn get_kinds_part(input: RuleInput) -> List(#(String, String)) {
   case input {
-    Messages(kinds:) -> [#("kinds", join(map(kinds, get_kind_name), " "))]
+    Messages(kinds:) -> [#("kinds", join(map(kinds, format_message_kind), " "))]
     AllModules | EachModule | TextFiles(..) | Reader(..) | Repository(..) -> []
   }
 }

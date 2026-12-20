@@ -33,6 +33,7 @@ import dream_quality/fix_copies_test
 import dream_quality/fix_halves_test
 import dream_quality/fix_report_test
 import dream_quality/fix_texts_test
+import dream_quality/formats_test
 import dream_quality/github_test
 import dream_quality/guidance_test
 import dream_quality/guide_contents_fix_test
@@ -151,6 +152,7 @@ pub fn main() {
     listed_verb_test.tests(),
     names_test.tests(),
     choice_settings_test.tests(),
+    formats_test.tests(),
     code_test.tests(),
     discovery_test.tests(),
     doc_examples_test.tests(),

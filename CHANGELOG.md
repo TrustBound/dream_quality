@@ -122,6 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the check reads. Before, they gave none.
 
 ### Added
+- `format_input`, `format_message_kind` and `format_reported_place`: the
+  words of the tool for an input, a kind of message and a reported place,
+  as `format_setting_value` gives them for a setting. A team that reads a
+  `ValueChange` or writes its own message for `PlaceOutsideFile` gets the
+  same words as the reports of the tool, which use these functions too.
 - `Naming.ListedVerb`, from `listed_verb(verbs:, named_types:)`: each
   function of `src`, public or private, starts with a verb of the table
   of the standards, or is named as the value that it gives. The verbs are patterns from the
