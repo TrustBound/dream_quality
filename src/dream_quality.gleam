@@ -8159,7 +8159,7 @@ fn create_text_report(
   source source: String,
   skipped_rules skipped_rules: List(Rule),
 ) -> Result(LintReport, DreamError(QualityError)) {
-  let rules = filter(run.rules, is_text_rule_for(_, skipped_rules))
+  let rules = filter(run.rules, is_text_rule_for(_, skipped_rules, path:))
   let rule_findings = get_path_findings(run, path:)
   use problems <- result.map(get_problems(
     rules:,
@@ -8198,8 +8198,30 @@ fn is_module_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
   !is_text_rule(rule) && is_unskipped(rule, skipped_rules)
 }
 
-fn is_text_rule_for(rule: Rule, skipped_rules: List(Rule)) -> Bool {
-  is_text_rule(rule) && is_unskipped(rule, skipped_rules)
+fn is_text_rule_for(
+  rule: Rule,
+  skipped_rules: List(Rule),
+  path path: String,
+) -> Bool {
+  is_text_reporter(rule, path) && is_unskipped(rule, skipped_rules)
+}
+
+/// A rule that reports in the text: a check of texts, or a check of modules
+/// and texts whose paths name it.
+fn is_text_reporter(rule: Rule, path: String) -> Bool {
+  is_text_rule(rule) || is_named_text_of(rule, path)
+}
+
+fn is_named_text_of(rule: Rule, path: String) -> Bool {
+  case rule.check {
+    OnModulesAndTexts(paths:, ..) -> any(paths, glob.is_match(_, path))
+    OnTexts(..)
+    | OnModules(..)
+    | OnTypes(..)
+    | OnMessages(..)
+    | OnRepository(..)
+    | ByReader(..) -> False
+  }
 }
 
 fn is_text_rule(rule: Rule) -> Bool {

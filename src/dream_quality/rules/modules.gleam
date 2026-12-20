@@ -21,7 +21,10 @@ import dream_quality/internal/fix/imports.{
 }
 import dream_quality/internal/hidden/attributes.{type ItemFacts, get_item_facts}
 import dream_quality/internal/hidden/items.{ConstantItem, FunctionItem}
-import dream_quality/internal/hidden/visibility.{Hidden, Unknown, Visible}
+import dream_quality/internal/hidden/visibility.{
+  Hidden, Unknown, Visible, find_unplaced_findings, get_hidden_folders,
+  is_visible, read_package_hidden_modules,
+}
 import dream_quality/internal/settings/choices.{
   type Choices, type UnknownChoice, Choices, create_choices_setting,
   find_rule_choice, find_settings_choice, format_unknown_choice,
@@ -43,16 +46,17 @@ import glance.{
 import gleam/dict.{type Dict, get, upsert}
 import gleam/int.{compare, to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, flat_map, flatten, fold, index_map,
-  key_find, map, reverse, sort, zip,
+  any, append, contains, filter, filter_map, find, flat_map, flatten, fold,
+  index_map, key_find, last, map, reverse, sort, zip,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/pair
-import gleam/result.{is_ok, partition, try}
+import gleam/result.{is_ok, partition, try, unwrap}
 import gleam/set.{type Set, from_list, insert}
 import gleam/string.{
-  contains as contains_text, drop_end, ends_with, length, split, starts_with,
+  contains as contains_text, drop_end, drop_start, ends_with, length, split,
+  starts_with,
 }
 import glexer.{type Position, discard_comments, discard_whitespace, lex}
 import glexer/token.{type Token, Dot, UpperName}
@@ -141,10 +145,16 @@ pub fn part_order(order order: List(FilePart)) -> Rule {
 /// module and a folder of public modules, as `app/http.gleam` and
 /// `app/http/`.
 ///
-/// Returns the rule. It has no setting. It reads all modules of `src`
-/// together, so its input is always all files. A module under
-/// `<package>/internal/` is hidden. The main module of the package, such
-/// as `app` with the folder `app/`, gets no report.
+/// Returns the rule. It has no setting. It reads all modules of `src` together,
+/// so its input is always all files. A module that the line `internal_modules`
+/// of the `gleam.toml` of its package hides, or a module under
+/// `<package>/internal/` when it has no such line, is hidden. When `gleam.toml`
+/// cannot say whether a module is hidden, because it is missing or does not
+/// parse, or because a pattern has `?`, `[`, `{`, `\` or `!` or a `**` that may
+/// or may not match the module, the rule gives one problem on `gleam.toml` that
+/// names the modules and the patterns, and reports nothing else for those
+/// modules. The main module of the package, such as `app` with the folder
+/// `app/`, gets no report.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -162,17 +172,28 @@ pub fn no_module_and_folder() -> Rule {
   create_rule(
     name: "Modules.NoModuleAndFolder",
     description: "No name is both a public module and a public folder.",
-    check: OnModules(find_modules_and_folders),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_modules_and_folders,
+    ),
   )
   |> set_input(AllFiles)
   |> set_allowed_inputs([AllFiles])
 }
 
-/// Makes the rule `Modules.InternalFolders`: a module under
-/// `<package>/internal/` is in a folder of its job, as
-/// `app/internal/codec/array`, not directly in `internal/`.
+/// Makes the rule `Modules.InternalFolders`: a hidden module is in a folder
+/// of its job, as `app/internal/codec/array`, not directly in `internal/`.
 ///
-/// Returns the rule. It has no setting.
+/// Returns the rule. It has no setting. It takes the folders of hidden modules
+/// from the line `internal_modules` of the `gleam.toml` of the package: the
+/// folder `F` of each pattern `F`, `F/*` or `F/**` with no other sign. Without
+/// the line, the folder is `<package>/internal`, as Gleam hides it. A pattern
+/// such as `app/*_internal` names no folder, so the rule checks no module of
+/// it. When `gleam.toml` cannot say whether a module is hidden, because it is
+/// missing or does not parse, or because a pattern has `?`, `[`, `{`, `\` or
+/// `!` or a `**` that may or may not match the module, the rule gives one
+/// problem on `gleam.toml` that names the modules and the patterns, and reports
+/// nothing else for those modules.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -190,7 +211,10 @@ pub fn internal_folders() -> Rule {
   create_rule(
     name: "Modules.InternalFolders",
     description: "A hidden module is in the folder of its job.",
-    check: OnModules(find_modules_directly_in_internal),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_modules_directly_in_internal,
+    ),
   )
 }
 
@@ -701,26 +725,15 @@ fn create_order_finding(
 
 fn find_modules_and_folders(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
-  let public =
-    files
-    |> get_files
-    |> filter(is_public_source)
+  let sources = files |> get_files |> filter(is_source_file)
+  let public = filter(sources, is_visible(_, texts:))
   let names = map(public, get_module_name)
-  filter_map(public, find_module_and_folder(_, names))
-}
-
-fn is_public_source(file: File) -> Bool {
-  get_kind(file) == Source && is_public_module_name(get_module_name(file))
-}
-
-/// A module that is not under `<package>/internal/`.
-fn is_public_module_name(name: String) -> Bool {
-  case split(name, "/") {
-    [_, "internal", ..] -> False
-    _ -> True
-  }
+  public
+  |> filter_map(find_module_and_folder(_, names))
+  |> append(find_unplaced_findings(sources, texts:), _)
 }
 
 /// A module in a folder, with a folder of public modules of its own name.
@@ -753,29 +766,63 @@ fn is_inside(other: String, folder: String) -> Bool {
 
 fn find_modules_directly_in_internal(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
-  files
-  |> get_files
-  |> filter_map(find_module_directly_in_internal)
+  let sources = files |> get_files |> filter(is_source_file)
+  sources
+  |> filter_map(find_module_directly_in_folders(_, texts))
+  |> append(find_unplaced_findings(sources, texts:), _)
 }
 
-fn find_module_directly_in_internal(file: File) -> Result(Finding, Nil) {
-  case get_kind(file), split(get_module_name(file), "/") {
-    Source, [package, "internal", name] ->
-      Ok(create_line_finding(
-        file,
-        line: 1,
-        message: package
-          <> "/internal/"
-          <> name
-          <> " is directly in internal/: move it into the folder of its job, as "
-          <> package
-          <> "/internal/<job>/"
-          <> name,
-      ))
-    _, _ -> Error(Nil)
-  }
+fn is_source_file(file: File) -> Bool {
+  get_kind(file) == Source
+}
+
+/// The first folder of hidden modules that holds the module with no folder
+/// of its job between them.
+fn find_module_directly_in_folders(
+  file: File,
+  texts: Texts,
+) -> Result(Finding, Nil) {
+  let module = get_module_name(file)
+  read_package_hidden_modules(texts, path: get_path(file))
+  |> get_hidden_folders
+  |> find(is_directly_in(module, _))
+  |> result.map(create_folder_finding(file, module:, folder: _))
+}
+
+fn is_directly_in(module: String, folder: String) -> Bool {
+  starts_with(module, folder <> "/")
+  && is_one_name(drop_start(module, length(folder) + 1))
+}
+
+fn is_one_name(name: String) -> Bool {
+  name != "" && !contains_text(name, "/")
+}
+
+fn create_folder_finding(
+  file: File,
+  module module: String,
+  folder folder: String,
+) -> Finding {
+  let name = drop_start(module, length(folder) + 1)
+  create_line_finding(
+    file,
+    line: 1,
+    message: module
+      <> " is directly in "
+      <> get_last_folder(folder)
+      <> "/: move it into the folder of its job, as "
+      <> folder
+      <> "/<job>/"
+      <> name,
+  )
+}
+
+/// The last name of the folder, as `internal` for `shop/internal`.
+fn get_last_folder(folder: String) -> String {
+  split(folder, "/") |> last |> unwrap(folder)
 }
 
 fn find_needless_qualifications(
