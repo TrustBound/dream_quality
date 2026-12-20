@@ -234,14 +234,16 @@ type Group =
 
 const most_rounds = 20
 
-/// Runs `fix` on the package at the absolute path `root`. `check` runs the
-/// rules on the package at a root, and gives the outcome of each file.
+/// Runs `fix` on the package at the absolute path `root`, from the
+/// `outcomes` of the first check of the package. `check` runs the rules on
+/// the package at a root, and gives the outcome of each file.
 pub fn run_fixes(
   root root: String,
   flags flags: FixFlags,
+  outcomes outcomes: List(FileOutcome),
   check check: fn(String) -> List(FileOutcome),
 ) -> FixOutcome {
-  run_candidates(check(root), root:, flags:, check:)
+  run_candidates(outcomes, root:, flags:, check:)
 }
 
 /// The place of `--choose`, as `src/shop.gleam:12:1`: a path, then a line

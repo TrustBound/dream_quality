@@ -3,9 +3,12 @@
 //// cannot get them, and says when such a rule looks at nothing.
 
 import dream_quality.{type Rule, get_name, get_severity, is_types_check}
+import dream_quality/internal/files/folder_copy.{
+  type FolderCopyError, copy_folder,
+}
 import dream_quality/internal/files/rule_files.{is_skipped}
 import dream_quality/internal/syntax/toml_strings.{format_parse_error}
-import dream_quality/internal/system/failure.{type Failure, WriteFailed}
+import dream_quality/internal/system/failure.{type Failure, CopyFailed}
 import dream_quality/internal/types/export.{load_public_types}
 import dream_quality/result.{type Diagnostic, Diagnostic}
 import dream_quality/severity.{Off}
@@ -24,7 +27,7 @@ import gleam/result.{map_error} as _
 import gleam/string.{
   drop_end, drop_start, inspect, join, split, split_once, starts_with, trim,
 }
-import simplifile.{copy_directory, describe_error}
+import simplifile.{describe_error}
 
 /// The types of a run.
 pub type RunTypes {
@@ -140,7 +143,12 @@ pub fn format_types_error(error: TypesError) -> String {
 /// `build/packages`. A run whose compiler gave no types stops before it
 /// copies the start of a branch.
 fn copy_packages(packages: String, to target: String) -> Result(Nil, Failure) {
-  copy_directory(packages, target) |> map_error(WriteFailed(target, _))
+  copy_folder(at: packages, to: target)
+  |> map_error(convert_copy_error_to_failure)
+}
+
+fn convert_copy_error_to_failure(error: FolderCopyError) -> Failure {
+  CopyFailed(error.path, error.cause)
 }
 
 fn load_ready_types(root: String) -> RunTypes {
