@@ -158,6 +158,88 @@ pub fn main() -> Nil {
 }
 GLEAM
 
+# The short list of dev/our_standards.gleam holds rules of the Dream rule
+# set, so that a commit is checked as the pull request is. Each of its rules
+# must be in the Dream rule set, or in get_added_rules, with the same
+# severity, include, exclude and settings. A rule on the list `allowed`
+# may differ, for the reason beside it.
+cat >"$checker/dev/compare_quick_list.gleam" <<'GLEAM'
+import dream_quality.{
+  type Rule, format_setting_value, get_exclude, get_include, get_name,
+  get_setting_name, get_setting_values, get_severity,
+}
+import dream_quality/standards.{
+  add_package, add_rule, create_standards, get_rules,
+}
+import dream_quality_own_standards.{
+  create_dream_quality_standards, get_added_rules,
+}
+import dream_standards.{create_dream_standards}
+import gleam/io
+import gleam/list
+import gleam/string
+
+/// The rules of the short list that may differ from the Dream rule set,
+/// each with its reason.
+const allowed: List(#(String, String)) = []
+
+@external(erlang, "erlang", "halt")
+fn halt(code: Int) -> Nil
+
+pub fn main() -> Nil {
+  let dream =
+    create_standards()
+    |> add_package(create_dream_standards())
+    |> list.fold(over: get_added_rules(), from: _, with: add_rule)
+    |> get_rules
+  let differences =
+    create_dream_quality_standards()
+    |> get_rules
+    |> list.filter_map(fn(rule) { compare_rule(rule, dream) })
+  case differences {
+    [] -> Nil
+    _ -> {
+      io.println_error(string.join(differences, "\n"))
+      halt(2)
+    }
+  }
+}
+
+fn compare_rule(rule: Rule, dream: List(Rule)) -> Result(String, Nil) {
+  let name = get_name(rule)
+  let quick = describe_rule(rule)
+  case list.key_find(allowed, name), list.find(dream, fn(other) { get_name(other) == name }) {
+    Ok(_), _ -> Error(Nil)
+    Error(Nil), Error(Nil) ->
+      Ok(name <> ": the short list has it, and the Dream rule set does not")
+    Error(Nil), Ok(other) ->
+      case describe_rule(other) == quick {
+        True -> Error(Nil)
+        False ->
+          Ok(name <> ": the short list has " <> quick <> ", and the Dream rule set has " <> describe_rule(other))
+      }
+  }
+}
+
+fn describe_rule(rule: Rule) -> String {
+  let settings =
+    get_setting_values(rule)
+    |> list.map(fn(value) {
+      get_setting_name(value) <> " = " <> format_setting_value(value)
+    })
+    |> list.sort(string.compare)
+  "severity "
+  <> string.inspect(get_severity(rule))
+  <> ", include ["
+  <> string.join(get_include(rule), ", ")
+  <> "], exclude ["
+  <> string.join(get_exclude(rule), ", ")
+  <> "], settings ["
+  <> string.join(settings, "; ")
+  <> "]"
+}
+GLEAM
+
 # On the first gleam command in a new folder, Gleam has no fingerprint of
 # the path package dream_quality yet, so it resolves the versions again,
 # which needs the network. That try writes the fingerprint, and the second
@@ -175,6 +257,10 @@ if ! run_gleam build >"$work/build.log" 2>&1; then
   cat "$work/build.log" >&2
   fail "the checker package did not build; the lines above give the error." \
     "repair the error in this checkout or in $standards, then run the script again."
+fi
+if ! run_gleam run --no-print-progress -m compare_quick_list; then
+  fail "the short list of dev/our_standards.gleam differs from the Dream rule set; the lines above name each rule." \
+    "give each rule of the short list the settings of the Dream rule set, or add it to allowed in this script with its reason."
 fi
 if run_gleam run --no-print-progress -m check_dream_standards -- "$@"; then
   exit 0

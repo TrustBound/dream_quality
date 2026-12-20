@@ -22,6 +22,10 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          # The check of the tool on its own code counts the commits from
+          # the base, so it needs the history and the branches.
+          fetch-depth: 0
 
       # Keep downloaded packages between runs, so gleam does not ask the Hex
       # API to resolve versions on every run.
@@ -74,7 +78,9 @@ jobs:
         run: make test
 
       - name: Run the tool on its own code
-        run: gleam run -m our_standards
+        # GitHub checks out a detached commit, so the step names the branch:
+        # the head branch of a pull request, or the pushed branch.
+        run: gleam run -m our_standards -- check --base="origin/$(tr -d '[:space:]' < scripts/dream-standards-ref)" --branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
 
       - name: Check docs code blocks against tested snippets
         run: gleam run -m dream_snippets

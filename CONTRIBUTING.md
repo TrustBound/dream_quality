@@ -74,7 +74,7 @@ An optional rule checks something that many teams want, with no link and no why 
 1. Add a function to a module under `src/dream_quality/rules/`, such as `rules/code.gleam` or `rules/names.gleam`, that returns the `Rule` from `create_rule`: its name in the form `Department.Name`, a one-line description and its check. Each setting is a labelled argument of the function, stored with `set_int` and read in the check with `get_int`. A rule uses only the public API that a team's own rule can use. Put a long AST walk in a module under `src/dream_quality/internal/`.
 2. Add a group for the rule to the test file of its module, such as `test/dream_quality/rules/code_test.gleam` for a rule in `rules/code.gleam`. Give the group code the rule reports, code it accepts, and the edges.
 3. Add the rule to the list in `docs/rules.md`, in the table and with a section of its own. Say when a team wants the rule, and when a team does not. A test fails when the list misses a rule. Add an example file in `test/snippets/rules/` and a test for it in `test/dream_quality/snippets_test.gleam`.
-4. Add the rule to `dev/our_standards.gleam`, and run the tool on its own code with `gleam run -m our_standards`. Fix what it finds; do not hide it with a `nolint` comment or an exclude.
+4. Add the rule to `dev/our_standards.gleam`, and run the tool on its own code with `make lint`. Fix what it finds; do not hide it with a `nolint` comment or an exclude.
 
 ## Write the code
 
@@ -93,13 +93,15 @@ Every code block in the README, the guides, the doc comments and the release not
 
 This repository follows the Dream rule set: the rules of the package `dream_standards`, and the two rules that this repository adds, `Functions.FewParameters` and the item of the checklist `Tests.FixtureProjects`, from `get_added_rules` of `dev/our_standards.gleam`. Two runs check it.
 
-- `sh scripts/check-dream-standards.sh ../dream_standards` runs the whole rule set on this checkout. The argument is the path of a `dream_standards` checkout, with its packages downloaded. This run alone writes the section of `AGENTS.md` and the checklist of `.github/pull_request_template.md`, so both hold every rule and every item. Add `fix` to repair the problems that have a safe fix.
-- `gleam run -m our_standards` runs only the short list of `dev/our_standards.gleam`: four rules of the tool. It writes no document. It is for the runs that have no checkout of `dream_standards`: `make check`, the tests, and the build and test jobs of CI.
+- `sh scripts/check-standards.sh` runs the whole rule set on this checkout, as the workflow Standards does. It gets `dream_standards` into `build/dream_standards` at the ref that `scripts/dream-standards-ref` names, and runs `scripts/check-dream-standards.sh` with `check`. This run alone writes the section of `AGENTS.md` and the checklist of `.github/pull_request_template.md`, so both hold every rule and every item. To repair the problems that have a safe fix, run `sh scripts/check-dream-standards.sh build/dream_standards fix`.
+- `make lint` runs only the short list of `dev/our_standards.gleam`. Each rule of the short list is set as in the Dream rule set: the script stops when one differs. It writes no document. It is for the runs that have no checkout of `dream_standards`: the pre-commit hook, the tests, and the build and test jobs of CI.
 
-On each pull request, the workflow Standards checks out `dream_standards` and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Run the script before you push, so that the pull request has no surprise, and commit the documents that it writes.
+Both runs use `check` with the base `origin/<ref>`, where `<ref>` is the line of `scripts/dream-standards-ref`. So they count the commits of the branch from that base, and not the older commits of the repository. On each pull request, the workflow Standards checks out `dream_standards` at the same ref, and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Commit the documents that the script writes.
+
+Run `make hooks` one time in your checkout. The pre-commit hook runs the short list, and the pre-push hook runs `sh scripts/check-standards.sh` too, and stops the push when it finds a problem.
 
 ## Before a commit
 
-Run `make check`: the format check, the build with warnings as errors, the tests, the short list of the standards, the snippet check and the docs build. Then run `sh scripts/check-dream-standards.sh ../dream_standards`: it must report no problem in the code.
+Run `make check`: the format check, the build with warnings as errors, the tests, the short list of the standards, the snippet check, the docs build, and the whole Dream rule set. It must report no problem.
 
 A commit message has the form `feat: <name>`, `fix: <name>` or `docs: <name>`, a blank line, and then the sections `Why This Change Was Made`, `What Was Changed` and `Note to Future Engineer`.

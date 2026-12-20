@@ -67,11 +67,12 @@ import fixtures/text_fix_rules.{text_one_to_two}
 import fixtures/text_rules.{line_one_text_rule, missing_file_rule}
 import gleam/list.{fold, map}
 import gleam/option.{type Option, None, Some}
-import gleam/string.{drop_end, ends_with, join}
+import gleam/string.{drop_end, ends_with, join, trim}
 import our_standards.{create_dream_quality_standards}
 import shop_standards.{
   create_shop_standards, no_error_discard as shop_no_error_discard,
 }
+import simplifile.{read}
 import snippets/all_files_rule.{tested_module}
 import snippets/doc/branch_name_rule.{branch_name}
 import snippets/doc/explained_rule.{no_nested_case_of_the_team}
@@ -386,6 +387,19 @@ pub type SnippetMain {
   /// test/snippets/init/package.gleam: the file that init writes for the
   /// rule package `shop_standards`.
   PackageMain
+}
+
+/// The branch of this checkout, for `--branch`: the head branch of a pull
+/// request or the pushed branch on GitHub Actions, where Git has a detached
+/// commit, or the branch that Git has checked out.
+@external(erlang, "branch_name_ffi", "load_branch_name")
+pub fn load_branch_name() -> String
+
+/// The base of a check of this repository: the branch of the remote that
+/// `scripts/dream-standards-ref` names, as `make check` and CI read it.
+pub fn load_standards_base() -> String {
+  let assert Ok(text) = read("scripts/dream-standards-ref")
+  "origin/" <> trim(text)
 }
 
 /// Runs the command in a new BEAM over `arguments`, with `standards`, and

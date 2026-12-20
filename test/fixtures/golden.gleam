@@ -116,40 +116,6 @@ pub fn create_config_package_walk(name: String) -> String {
   <> "Off: Lint.NoErrorDiscard\n3 problems."
 }
 
-/// The repo-root walk under the repo's own standards: the root fixtures
-/// offend, and the two places in test with deliberate problems are left
-/// out.
-pub const repository_walk =
-  "fixtures/bad.gleam:1:1: could not parse: unexpected token \"let\"\n"
-  <> "fixtures/cli/broken.gleam:1:16: could not parse: unexpected token \"{\"\n"
-  <> "\n"
-  <> "Exceptions.Unused, 2 errors\n"
-  <> "  When the code changes and the problem goes away, a comment that stays would hide the next problem on that line.\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoErrorDiscard on line 2: remove it\n"
-  <> "fixtures/cli/twin.gleam:2:5: [Exceptions.Unused] this exception covers no problem of Lint.NoNestedCase on line 2: remove it\n"
-  <> "\n"
-  <> "Lint.NoErrorDiscard, 2 errors\n"
-  <> "fixtures/cli/same_line.gleam:2:49: [Lint.NoErrorDiscard] "
-  <> discard_message
-  <> "\n"
-  <> "fixtures/cli/sub/b.gleam:3:5: [Lint.NoErrorDiscard] "
-  <> discard_message
-  <> "\n"
-  <> "\n"
-  <> "Lint.NoNestedCase, 6 errors\n"
-  <> "fixtures/cli/café.gleam:3:12: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/pool.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/same_line.gleam:2:30: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/sub/a.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-  <> "fixtures/cli/taste.gleam:3:15: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-  <> "fixtures/good.gleam:3:10: [Lint.NoNestedCase] case nested inside case, factor it into a helper\n"
-  <> "\n"
-  <> "Naming.NoModulePrefix, 1 error\n"
-  <> "fixtures/cli/pool.gleam:1:1: [Naming.NoModulePrefix] the function name starts with the module name pool: remove it, or name the module after its subject\n"
-  <> "\n"
-  <> "Exceptions: 2 in 2 files\n"
-  <> "The run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 11 problems."
-
 /// The no-argument run: only the configured paths are walked, and they are
 /// clean.
 pub const configured_run_clean = "No problems."
