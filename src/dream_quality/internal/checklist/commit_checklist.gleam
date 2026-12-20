@@ -12,6 +12,9 @@ import dream_quality/internal/checklist/checklist_text.{
   create_commit_text, get_items,
 }
 import dream_quality/internal/files/rule_files.{is_skipped}
+import dream_quality/internal/messages/message_read_text.{
+  format_message_read_error,
+}
 import dream_quality/internal/messages/read_messages.{load_message_file}
 import dream_quality/standards.{type Standards, get_rules}
 import gleam/list.{any, filter, filter_map, flat_map}
@@ -53,7 +56,10 @@ fn find_open_items(
   git git: GitFlags,
   tree tree: Option(String),
 ) -> Result(Option(String), String) {
-  use messages <- try(load_message_file(file, root:, git:))
+  use messages <- try(
+    load_message_file(file, root:, git:)
+    |> map_error(format_message_read_error),
+  )
   case any(flat_map(messages, get_lines), is_done_line) {
     True -> Ok(None)
     False -> find_fitting_items(standards, root:, git:, tree:)

@@ -20,7 +20,6 @@ import dream_quality/internal/messages/cleanup_flag.{
 import dream_quality/internal/messages/message_text.{
   type Cleanup, Default, apply_message_cleanup, get_cleanup, get_comment_lines,
 }
-import dream_quality/internal/system/failure.{ReadFailed, format_failure}
 import gleam/dynamic/decode.{
   type Decoder, field, optional, optional_field, success,
 }
@@ -31,7 +30,7 @@ import gleam/list.{
 import gleam/option.{type Option, None, Some, then, values}
 import gleam/result.{map_error, partition, replace_error, try, unwrap}
 import gleam/string.{join, slice, split, starts_with, trim_end}
-import simplifile.{type FileError, Enoent, describe_error, read}
+import simplifile.{type FileError, Enoent, read}
 
 /// What the command line says about the messages.
 pub type MessageFlags {
@@ -53,13 +52,49 @@ pub type MessageFlags {
 pub type MessagesRead {
   MessagesRead(
     messages: List(SourceMessage),
-    reasons: List(String),
+    reasons: List(MessageReadError),
     /// What the run left out, in one line each.
-    notes: List(String),
+    notes: List(MessageNote),
     /// The full names of the commits that the run read, which a `Nolint:`
     /// line can name.
     commits: List(String),
   )
+}
+
+/// Why the run read no message of a kind. The command line writes each one
+/// with `format_message_read_error`.
+pub type MessageReadError {
+  /// The commit message file that the `commit-msg` hook gives.
+  MessageFileUnread(path: String, cause: FileError)
+  /// The file of `--pull-request`.
+  PullRequestUnread(file: String, cause: FileError)
+  /// The file of `--pull-request` is not JSON with a title and a body.
+  PullRequestNotJson(file: String)
+  /// The run found no repository of Git. The reason is the words of the
+  /// module that looks for the repository.
+  GitUnreadable(reason: String)
+  /// Git gave no log of the commits of the range.
+  CommitsUnread(range: String, output: String)
+  /// The history of the branch stops at this commit, so the run cannot
+  /// read each commit of the branch.
+  HistoryCut(commit: String)
+  /// A command of Git failed. The output is the words that Git, or the
+  /// module that runs Git, gave.
+  GitFailed(output: String)
+  /// A file in the folder of Git exists but does not read.
+  GitFileUnread(path: String, cause: FileError)
+  /// The check found no branch checked out and no name given.
+  NoBranchCheckedOut
+}
+
+/// Why a run that is not a check left out a kind of message.
+pub type MessageNote {
+  /// The run read no repository of Git.
+  GitNotRead(error: MessageReadError)
+  /// The run found no start of the branch, so it read no commit.
+  CommitsNotStarted(error: MessageReadError)
+  /// Git checked out no branch, so the rules of the branch name did not run.
+  BranchNotRun
 }
 
 /// The title, the body and the labels of a pull request in its file.
@@ -111,7 +146,7 @@ pub fn load_messages(
       load_message_kinds(
         kinds,
         repository: find_repository(root, given: git, who: "the run")
-          |> map_error(create_no_git_reason),
+          |> map_error(GitUnreadable),
         base_branch:,
         flags:,
       )
@@ -125,8 +160,8 @@ pub fn load_message_file(
   path: String,
   root root: String,
   git git: GitFlags,
-) -> Result(List(SourceMessage), String) {
-  use text <- try(read(path) |> map_error(create_file_reason(_, path)))
+) -> Result(List(SourceMessage), MessageReadError) {
+  use text <- try(read(path) |> map_error(MessageFileUnread(path:, cause: _)))
   use settings <- try(load_message_settings(root, git))
   apply_message_cleanup(
     text,
@@ -188,7 +223,7 @@ fn create_read_comments(lines: List(String), picked picked: Bool) -> Comments {
 /// and says one time why it read no other message. `check` stops for it.
 fn load_message_kinds(
   kinds: List(MessageKind),
-  repository repository: Result(Repository, String),
+  repository repository: Result(Repository, MessageReadError),
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
@@ -205,24 +240,30 @@ fn load_message_kinds(
         ..create_messages_read([
           load_pull_request_kind(kinds, file: flags.pull_request),
         ]),
-        reasons: create_no_git_notes(kinds, reason),
+        reasons: create_no_git_reasons(kinds, reason),
       )
     Ok(found), _ ->
       load_git_kinds(kinds, repository: found, base_branch:, flags:)
   }
 }
 
-fn create_no_git_reason(reason: String) -> String {
-  "The rules of messages did not read Git: " <> reason <> "."
-}
-
 /// The line about a missing repository, only when a kind needs Git.
 fn create_no_git_notes(
   kinds: List(MessageKind),
-  reason: String,
-) -> List(String) {
+  error: MessageReadError,
+) -> List(MessageNote) {
   case any(kinds, is_git_kind) {
-    True -> [reason]
+    True -> [GitNotRead(error)]
+    False -> []
+  }
+}
+
+fn create_no_git_reasons(
+  kinds: List(MessageKind),
+  error: MessageReadError,
+) -> List(MessageReadError) {
+  case any(kinds, is_git_kind) {
+    True -> [error]
     False -> []
   }
 }
@@ -269,7 +310,7 @@ const default_settings =
   )
 
 fn create_messages_read(
-  reads: List(Result(List(SourceMessage), String)),
+  reads: List(Result(List(SourceMessage), MessageReadError)),
 ) -> MessagesRead {
   let #(messages, reasons) = partition(reads)
   MessagesRead(
@@ -285,10 +326,10 @@ fn create_messages_read(
 /// reads no commit and says so. `check` stops for it.
 fn load_commit_kinds(
   kinds: List(MessageKind),
-  repository repository: Result(Repository, String),
+  repository repository: Result(Repository, MessageReadError),
   base_branch base_branch: String,
   flags flags: MessageFlags,
-) -> #(Result(List(LoggedCommit), String), List(String)) {
+) -> #(Result(List(LoggedCommit), MessageReadError), List(MessageNote)) {
   case any(kinds, is_commit_kind) {
     True -> load_commits(repository, base_branch:, flags:)
     False -> #(Ok([]), [])
@@ -300,10 +341,10 @@ fn is_commit_kind(kind: MessageKind) -> Bool {
 }
 
 fn load_commits(
-  repository: Result(Repository, String),
+  repository: Result(Repository, MessageReadError),
   base_branch base_branch: String,
   flags flags: MessageFlags,
-) -> #(Result(List(LoggedCommit), String), List(String)) {
+) -> #(Result(List(LoggedCommit), MessageReadError), List(MessageNote)) {
   case repository {
     Ok(repository) -> load_repository_commits(repository, base_branch:, flags:)
     Error(reason) -> #(Error(reason), [])
@@ -314,16 +355,12 @@ fn load_repository_commits(
   repository: Repository,
   base_branch base_branch: String,
   flags flags: MessageFlags,
-) -> #(Result(List(LoggedCommit), String), List(String)) {
+) -> #(Result(List(LoggedCommit), MessageReadError), List(MessageNote)) {
   case get_range(repository, base_branch:, range: flags.commits), flags.check {
     Ok(range), _ -> #(load_range(repository, range), [])
     Error(reason), True -> #(Error(reason), [])
-    Error(reason), False -> #(Ok([]), [create_no_start_note(reason)])
+    Error(reason), False -> #(Ok([]), [CommitsNotStarted(reason)])
   }
-}
-
-fn create_no_start_note(reason: String) -> String {
-  "The rules of commits did not run: " <> reason <> "."
 }
 
 /// The commits of `--commits`, else those that the branch adds. On the base
@@ -332,7 +369,7 @@ fn get_range(
   repository: Repository,
   base_branch base_branch: String,
   range range: Option(String),
-) -> Result(Option(String), String) {
+) -> Result(Option(String), MessageReadError) {
   case range {
     Some(given) -> Ok(Some(given))
     None -> find_range(repository, base_branch)
@@ -344,9 +381,10 @@ fn get_range(
 fn find_range(
   repository: Repository,
   base_branch: String,
-) -> Result(Option(String), String) {
+) -> Result(Option(String), MessageReadError) {
   find_branch_start(repository, base_branch:, who: "the rules of commits")
   |> result.map(get_start_range)
+  |> map_error(GitFailed)
 }
 
 fn get_start_range(start: BranchStart) -> Option(String) {
@@ -359,7 +397,7 @@ fn get_start_range(start: BranchStart) -> Option(String) {
 fn load_range(
   repository: Repository,
   range: Option(String),
-) -> Result(List(LoggedCommit), String) {
+) -> Result(List(LoggedCommit), MessageReadError) {
   case range {
     None -> Ok([])
     Some(range) -> load_log(repository, range)
@@ -371,21 +409,17 @@ fn load_range(
 fn load_log(
   repository: Repository,
   range: String,
-) -> Result(List(LoggedCommit), String) {
+) -> Result(List(LoggedCommit), MessageReadError) {
   use log <- try(
     run_in_repository(repository, [
       "log", "--reverse", "--format=%H%x1f%P%x1f%an <%ae>%x1f%B%x1e",
       "--end-of-options", range, "--",
     ])
-    |> map_error(create_log_reason(_, range)),
+    |> map_error(CommitsUnread(range:, output: _)),
   )
   let commits = filter_map(split(log, "\u{1e}"), parse_record)
   use Nil <- try(validate_whole_history(repository, commits))
   Ok(commits)
-}
-
-fn create_log_reason(output: String, range: String) -> String {
-  "the rules of commits cannot read the commits " <> range <> ": " <> output
 }
 
 fn parse_record(record: String) -> Result(LoggedCommit, Nil) {
@@ -424,15 +458,10 @@ fn create_commit_source(commit: LoggedCommit) -> SourceMessage {
 fn validate_whole_history(
   repository: Repository,
   commits: List(LoggedCommit),
-) -> Result(Nil, String) {
+) -> Result(Nil, MessageReadError) {
   use cut <- try(load_shallow_commits(repository))
   case find(commits, is_cut(_, cut)) {
-    Ok(commit) ->
-      Error(
-        "the history of the branch is cut at commit "
-        <> slice(commit.hash, 0, 7)
-        <> ", so the rules of commits cannot read each commit of the branch: fetch the whole history, such as with fetch-depth: 0",
-      )
+    Ok(commit) -> Error(HistoryCut(commit.hash))
     Error(Nil) -> Ok(Nil)
   }
 }
@@ -441,7 +470,7 @@ fn validate_whole_history(
 /// history has no `shallow` file.
 fn load_shallow_commits(
   repository: Repository,
-) -> Result(List(String), String) {
+) -> Result(List(String), MessageReadError) {
   use path <- try(load_git_path(repository, "shallow"))
   use text <- try(load_text_if_there(path))
   Ok(split(option.unwrap(text, ""), "\n"))
@@ -450,18 +479,21 @@ fn load_shallow_commits(
 fn load_git_path(
   repository: Repository,
   name: String,
-) -> Result(String, String) {
+) -> Result(String, MessageReadError) {
   run_in_repository(repository, [
     "rev-parse", "--path-format=absolute", "--git-path", name,
   ])
+  |> map_error(GitFailed)
 }
 
 /// The text of a file of Git, or `None` when it is not there.
-fn load_text_if_there(path: String) -> Result(Option(String), String) {
+fn load_text_if_there(
+  path: String,
+) -> Result(Option(String), MessageReadError) {
   case read(path) {
     Ok(text) -> Ok(Some(text))
     Error(Enoent) -> Ok(None)
-    Error(error) -> Error(format_failure(ReadFailed(path, error)))
+    Error(error) -> Error(GitFileUnread(path:, cause: error))
   }
 }
 
@@ -497,7 +529,7 @@ fn load_branch_kind(
   repository repository: Repository,
   base_branch base_branch: String,
   check check: Bool,
-) -> #(Result(List(SourceMessage), String), List(String)) {
+) -> #(Result(List(SourceMessage), MessageReadError), List(MessageNote)) {
   case contains(kinds, BranchName) {
     True ->
       create_read_branch_sources(
@@ -510,10 +542,10 @@ fn load_branch_kind(
 }
 
 fn create_read_branch_sources(
-  read: Result(Option(String), String),
+  read: Result(Option(String), MessageReadError),
   base_branch base_branch: String,
   check check: Bool,
-) -> #(Result(List(SourceMessage), String), List(String)) {
+) -> #(Result(List(SourceMessage), MessageReadError), List(MessageNote)) {
   case read {
     Ok(name) -> create_branch_sources(name, base_branch:, check:)
     Error(reason) -> #(Error(reason), [])
@@ -524,23 +556,19 @@ fn create_branch_sources(
   name: Option(String),
   base_branch base_branch: String,
   check check: Bool,
-) -> #(Result(List(SourceMessage), String), List(String)) {
+) -> #(Result(List(SourceMessage), MessageReadError), List(MessageNote)) {
   case name, check {
     Some(name), _ -> #(Ok(create_branch_messages(name, base_branch)), [])
-    None, True -> #(Error(no_branch_reason), [])
-    None, False -> #(Ok([]), [no_branch_note])
+    None, True -> #(Error(NoBranchCheckedOut), [])
+    None, False -> #(Ok([]), [BranchNotRun])
   }
 }
 
-const no_branch_reason =
-  "the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>"
-
-const no_branch_note =
-  "Git checked out no branch, so the rules of the branch name did not run. Give its name with --branch=<name>."
-
 /// The name of `--branch`, else the branch that Git checked out, else the
 /// branch of a rebase that stopped. `None` when there is none.
-fn load_branch_name(repository: Repository) -> Result(Option(String), String) {
+fn load_branch_name(
+  repository: Repository,
+) -> Result(Option(String), MessageReadError) {
   case repository.branch {
     Some(name) -> Ok(Some(name))
     None -> load_checked_out_branch(repository)
@@ -551,9 +579,10 @@ fn load_branch_name(repository: Repository) -> Result(Option(String), String) {
 /// no branch.
 fn load_checked_out_branch(
   repository: Repository,
-) -> Result(Option(String), String) {
+) -> Result(Option(String), MessageReadError) {
   use branch <- try(
-    run_git_query(repository, ["symbolic-ref", "--quiet", "--short", "HEAD"]),
+    run_git_query(repository, ["symbolic-ref", "--quiet", "--short", "HEAD"])
+    |> map_error(GitFailed),
   )
   use merge <- try(load_rebase_branch(repository, "rebase-merge"))
   use apply <- try(load_rebase_branch(repository, "rebase-apply"))
@@ -574,7 +603,7 @@ fn find_first_name(found: List(Option(String))) -> Option(String) {
 fn load_rebase_branch(
   repository: Repository,
   folder: String,
-) -> Result(Option(String), String) {
+) -> Result(Option(String), MessageReadError) {
   use path <- try(load_git_path(repository, folder <> "/head-name"))
   use text <- try(load_text_if_there(path))
   Ok(then(text, parse_branch_reference))
@@ -615,25 +644,23 @@ fn create_branch_messages(
 fn load_pull_request_kind(
   kinds: List(MessageKind),
   file file: Option(String),
-) -> Result(List(SourceMessage), String) {
+) -> Result(List(SourceMessage), MessageReadError) {
   case contains(kinds, PullRequest), file {
     True, Some(file) -> load_pull_request(file)
     _, _ -> Ok([])
   }
 }
 
-fn load_pull_request(file: String) -> Result(List(SourceMessage), String) {
+fn load_pull_request(
+  file: String,
+) -> Result(List(SourceMessage), MessageReadError) {
   use text <- try(
     read(file)
-    |> map_error(create_unread_reason(_, file)),
+    |> map_error(PullRequestUnread(file:, cause: _)),
   )
   use pull_request <- try(
     parse(text, pull_request_decoder())
-    |> replace_error(
-      "--pull-request="
-      <> file
-      <> " is not JSON with a title and a body, such as {\"title\": \"Add the cart\", \"body\": \"Why\"}",
-    ),
+    |> replace_error(PullRequestNotJson(file)),
   )
   let body =
     pull_request.body
@@ -656,10 +683,6 @@ fn load_pull_request(file: String) -> Result(List(SourceMessage), String) {
   ])
 }
 
-fn create_unread_reason(error: FileError, file: String) -> String {
-  "--pull-request=" <> file <> " cannot be read: " <> describe_error(error)
-}
-
 fn pull_request_decoder() -> Decoder(PullRequestText) {
   use title <- field("title", decode.string)
   use body <- field("body", optional(decode.string))
@@ -676,10 +699,6 @@ fn label_decoder() -> Decoder(String) {
   success(name)
 }
 
-fn create_file_reason(error: FileError, path: String) -> String {
-  "message cannot read " <> path <> ": " <> describe_error(error)
-}
-
 /// Git sets `GIT_EDITOR` to `:` when it opens no editor.
 /// The settings of Git for the message. A message file needs no Git: with
 /// no repository, whatever Git said, it has the settings of Git with no
@@ -687,7 +706,7 @@ fn create_file_reason(error: FileError, path: String) -> String {
 fn load_message_settings(
   root: String,
   git: GitFlags,
-) -> Result(MessageSettings, String) {
+) -> Result(MessageSettings, MessageReadError) {
   case load_repository(root, given: git) {
     Ok(repository) -> load_repository_settings(repository)
     Error(GitNotStarted(..)) | Error(NoRepository(..)) -> Ok(default_settings)
@@ -696,12 +715,17 @@ fn load_message_settings(
 
 fn load_repository_settings(
   repository: Repository,
-) -> Result(MessageSettings, String) {
+) -> Result(MessageSettings, MessageReadError) {
   use comment_setting <- try(load_git_setting(repository, "core.commentChar"))
   use cleanup <- try(load_git_setting(repository, "commit.cleanup"))
-  use editor <- try(run_git_query(repository, ["var", "GIT_EDITOR"]))
+  use editor <- try(
+    run_git_query(repository, ["var", "GIT_EDITOR"]) |> map_error(GitFailed),
+  )
   use parents <- try(count_parents(repository))
-  use author <- try(run_in_repository(repository, ["var", "GIT_AUTHOR_IDENT"]))
+  use author <- try(
+    run_in_repository(repository, ["var", "GIT_AUTHOR_IDENT"])
+    |> map_error(GitFailed),
+  )
   Ok(MessageSettings(
     cleanup: get_cleanup(cleanup),
     edited: is_edited(editor),
@@ -727,9 +751,10 @@ fn is_edited(editor: Option(String)) -> Bool {
 fn load_git_setting(
   repository: Repository,
   name: String,
-) -> Result(String, String) {
+) -> Result(String, MessageReadError) {
   run_git_query(repository, ["config", "--get", name])
   |> result.map(option.unwrap(_, ""))
+  |> map_error(GitFailed)
 }
 
 /// With `auto`, Git picks a sign that no line of the message starts with,
@@ -743,9 +768,10 @@ fn get_comment_sign(setting: String) -> String {
 }
 
 /// A merge that is not committed yet has `MERGE_HEAD`.
-fn count_parents(repository: Repository) -> Result(Int, String) {
+fn count_parents(repository: Repository) -> Result(Int, MessageReadError) {
   use merge <- try(
-    run_git_query(repository, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"]),
+    run_git_query(repository, ["rev-parse", "--quiet", "--verify", "MERGE_HEAD"])
+    |> map_error(GitFailed),
   )
   case merge {
     Some(_head) -> Ok(2)
