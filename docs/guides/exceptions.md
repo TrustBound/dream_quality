@@ -35,7 +35,7 @@ Your team uses the optional rule `Lint.NoNestedCase`. It reports a `case` inside
 
 This file shows two exceptions. The tests lint it and find no problem.
 
-### Two exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/exceptions.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/exceptions.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -108,7 +108,7 @@ A rule that reads texts can have exceptions in the text too, with the comment fo
 
 Some files cannot hold a `nolint` comment: a file in a format with no comments, or a file that a tool writes again, so a comment in it does not stay. Give the exception in the standards with `add_exception(rule, file:, reason:)` from `dream_quality/standards`, where `rule` is the rule value. The path is relative to the root of the package.
 
-### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An exception for a file that a tool writes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/file_exception.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/code.{no_nested_case}
@@ -139,7 +139,7 @@ pub fn get_generated_exceptions() -> List(FileException) {
 
 `add_exception` takes the rule value, the same value that `add_rule` takes. Make the rule one time, and give that value to both, so a rule that is misspelt does not compile. A rule set that gives its rules as functions works the same way: call the function again.
 
-### An exception in a ready rule set <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/file_exception_rule_set.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An exception in a ready rule set <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/file_exception_rule_set.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{type Rule}
@@ -185,7 +185,7 @@ The exception covers each problem of the rule in the file, as `nolint-file:` doe
 
 A team can decide that nobody hides a problem of a rule. `set_exceptions_allowed(rule, False)` from `dream_quality` does this.
 
-### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{type Rule, is_exceptions_allowed, set_exceptions_allowed}
@@ -230,7 +230,7 @@ A problem that an exception covers is an exception. It does not fail the run, bu
 
 `--exceptions` lists each exception under the count, with its reason. Here, one team picked `Lint.NoNestedCase` and `Lint.NoErrorDiscard`. It runs them on the file above with `gleam run -m our_standards -- --exceptions`:
 
-### The exceptions of the file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/exceptions.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The exceptions of the file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/exceptions.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Exceptions: 2 in 1 file

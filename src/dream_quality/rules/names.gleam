@@ -37,7 +37,7 @@ import gleam/string.{join, split_once, starts_with}
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -73,7 +73,7 @@ pub fn no_module_prefix() -> Rule {
 /// `src` named `{type}_{field}` whose one parameter has the type `{Type}`,
 /// and whose whole body reads that field of the parameter.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{no_property_without_get}
@@ -103,7 +103,7 @@ pub fn no_property_without_get() -> Rule {
 /// types, constructors, fields, type parameters and import aliases. It
 /// does not check names that the code only uses.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{banned_words}
@@ -130,7 +130,7 @@ pub fn banned_words(words words: List(String)) -> Rule {
 /// Returns the rule with the setting `words`, in lower case. A name of one
 /// word, such as `process`, gets no report, because it can be a noun.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{banned_first_words}
@@ -160,7 +160,7 @@ pub fn banned_first_words(words words: List(String)) -> Rule {
 /// looks at the calls in the body of the function itself, not at the
 /// functions that it calls.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{no_get_from_storage}
@@ -187,7 +187,7 @@ pub fn no_get_from_storage(storage storage: List(String)) -> Rule {
 /// splits a name into words as `Naming.BannedWords` does, and checks the
 /// same names.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/max_name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/max_name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{max_name_words}
@@ -240,7 +240,7 @@ pub fn max_name_words(max_words max_words: Int) -> Rule {
 /// Returns the rule with the settings `verbs`, patterns of the whole name
 /// such as `create_*` or `*_to_*`, and `named_types`.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/listed_verb.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/listed_verb.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{listed_verb}

@@ -22,7 +22,7 @@ The kit runs one rule on sample code in memory. It runs the rule the same way as
 
 The kit is the module `dream_quality/sample`. It needs no test framework. For Dream Test, one matcher connects the two. Copy this file to `test/matchers/have_problems.gleam` in your package:
 
-### The matcher <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/matchers/have_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The matcher <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/matchers/have_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 //// The Dream Test matcher of the test kit. All the logic is in
@@ -98,7 +98,7 @@ Each test makes a sample with `create_sample`, runs the rule with `run_rule`, an
 
 The path of the sample decides the module name and the kind, as in a real run: a path under `src` is source code, under `test` test code and under `dev` dev code.
 
-### The tests of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The tests of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/team/long_function_name_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
@@ -194,7 +194,7 @@ Keep the message in a `const`. Then a new wording is one change.
 
 This test expects the wrong message:
 
-### A test with the wrong message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name_failure.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A test with the wrong message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/team/long_function_name_failure.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
@@ -234,7 +234,7 @@ pub fn tests() -> TestSuite {
 
 Dream Test shows the place and the code, then the expected and the reported message. The times are left out here:
 
-### The report of the failed test <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/failed_rule_test.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report of the failed test <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/failed_rule_test.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Team.LongFunctionName
@@ -260,7 +260,7 @@ The other failures say what to change:
 
 Add each file with `add_file`. A rule with the input `AllFiles` gets all the files of the sample in one call. When two files have the same code, `set_path` says which file holds the problem:
 
-### Two files with the same code <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two files with the same code <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/sample.{
@@ -293,7 +293,7 @@ A rule that forgets `set_input(AllFiles)` fails its test, because each call then
 
 A rule with the check `OnTypes` needs the types from the compiler, so the kit writes the sample to a new folder as a package, asks the compiler, and deletes the folder. The code of the sample must compile:
 
-### A sample that compiles <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_types.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A sample that compiles <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_types.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/sample.{
@@ -368,7 +368,7 @@ When the sample does not compile, the test fails with `TypesUnavailable`, which 
 
 `get_fixed_source` makes the fixes of a run on a file of the sample, as the command `fix` makes them in one round, and gives the new source. It does not format the source, and it does not build it: the command `fix` does that. When two fixes change the same place, it gives the error `EditsOverlap`, because one round can make only one of them: the command `fix` makes the first, and the other in the next round. `get_fixes` gives each fix with its problem.
 
-### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/modules.{no_needless_qualification}
@@ -394,7 +394,7 @@ The result is an error with `NoSuchFile` when the sample has no file at the path
 
 `validate_problems` gives `Ok(Nil)` or a `Mismatch`, and `format_mismatch` makes the text of the mismatch. With gleeunit, compare with plain `assert`:
 
-### A gleeunit test <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A gleeunit test <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/names.{no_module_prefix}

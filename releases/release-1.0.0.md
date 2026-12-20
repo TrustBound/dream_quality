@@ -1,4 +1,4 @@
-# Dream Quality 0.1.0 Release Notes
+# Dream Quality 1.0.0 Release Notes
 
 **Release Date:** 2026-12-20
 
@@ -6,7 +6,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 
 ## Key Highlights
 
-- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), parameters without labels (`Functions.FewParameters`), and the levels and development dependencies of packages (`Imports.DependencyLevels`, `Imports.ForbiddenDevelopmentDependencies`). Also rules for crashes and debug output (`panic`, `todo`, `echo`, `let assert`, `assert`), anonymous logic, kept captures, hidden unused parameters, paths, lines, banned calls, copied functions, `Bool` fields, paired and fixed options, fixed texts, the place of a client, names, doc comments, the order of a file, modules and folders, imports, and tests. [The list of all rules](https://github.com/TrustBound/dream_quality/blob/0.1.0/docs/rules.md) shows each one
+- **Optional rules, all off until you add them**: nested `case` (`Lint.NoNestedCase`), dropped error reasons (`Lint.NoErrorDiscard`), module names in function names (`Naming.NoModulePrefix`), parameters without labels (`Functions.FewParameters`), and the levels and development dependencies of packages (`Imports.DependencyLevels`, `Imports.ForbiddenDevelopmentDependencies`). Also rules for crashes and debug output (`panic`, `todo`, `echo`, `let assert`, `assert`), anonymous logic, kept captures, hidden unused parameters, paths, lines, banned calls, copied functions, `Bool` fields, paired and fixed options, fixed texts, the place of a client, names, doc comments, the order of a file, modules and folders, imports, and tests. [The list of all rules](https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/rules.md) shows each one
 - **Only certain reports**: a rule claims less when correct code could get a report
 - **Rules as Gleam values**: a rule of your own runs with the same engine as the optional rules
 - **A test kit for rules**: `dream_quality/sample` runs one rule on sample code in memory, the same way as the command, and a test states the exact problems by the code where each one starts. A rule that did not run fails the test. The guide "Testing rules" shows it with real output.
@@ -42,7 +42,7 @@ This is the first release of Dream Quality. It checks Gleam code against the cod
 
 ## What's New
 
-### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}
@@ -133,7 +133,7 @@ gleam add --dev dream_quality
 
 ## Documentation
 
-- [dream_quality](https://hexdocs.pm/dream_quality) - v0.1.0
+- [dream_quality](https://hexdocs.pm/dream_quality) - v1.0.0
 - [README](https://github.com/TrustBound/dream_quality/blob/main/README.md)
 - [Start from an empty folder](https://github.com/TrustBound/dream_quality/blob/main/docs/guides/getting-started.md)
 - [All rules](https://github.com/TrustBound/dream_quality/blob/main/docs/rules.md)

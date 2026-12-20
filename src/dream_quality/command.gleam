@@ -17,7 +17,7 @@ import dream_quality/standards.{type Standards}
 /// path problem, and for a file that cannot be read or parsed. The tests
 /// run it in a new BEAM, because it ends the program.
 ///
-/// ### Run the standards of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run the standards of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}
@@ -62,7 +62,7 @@ pub fn run_command_line(standards: Standards) -> Nil {
 /// checks the code is a diagnostic in the result, and `get_exit_code` then
 /// gives 2, as the command does.
 ///
-/// ### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Problem}

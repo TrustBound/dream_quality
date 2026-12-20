@@ -23,7 +23,7 @@ The baseline is on from the start: the file that `init` writes has `set_baseline
 - **The baseline accepts no problem by itself.** It starts empty, so each problem fails the run until you repair it or record its rule with `baseline record`.
 - **A team that wants no baseline removes the line `set_baseline`.** Then each problem fails each run.
 
-### Standards with a baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/baseline_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Standards with a baseline <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/baseline_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
@@ -53,13 +53,13 @@ pub fn get_baseline_standards(root: String) -> Standards {
 
 `baseline record` accepts the problems of one rule that the baseline does not have. It needs the name of the rule, so that each rule is a choice of the team.
 
-### Record the problems of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/baseline_record.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Record the problems of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/baseline_record.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- baseline record Lint.NoNestedCase
 ```
 
-### The next run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/baseline_next_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The next run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/baseline_next_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Off: Lint.NoPanic
@@ -69,13 +69,13 @@ No problems. standards_baseline is up to date.
 
 The run does not show the problems of the baseline. The line `Baseline:` counts them.
 
-### List the problems of the baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/all.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### List the problems of the baseline <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/all.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- --all
 ```
 
-### What --all shows <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/all_recorded.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What --all shows <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/all_recorded.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Off: Lint.NoPanic
@@ -94,7 +94,7 @@ The folder has `rules.jsonl`, with each rule that is on, and one small file for 
 
 The run writes these files with `\n` at the end of each line. A file that Git on Windows wrote with `\r\n` is up to date when its lines are the same, so a full run does not write it, and `check` does not fail for it.
 
-### The small file of src/shop.gleam <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/baseline_line.jsonl"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The small file of src/shop.gleam <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/baseline_line.jsonl"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```json
 {"in":"fn get_price","rule":"Lint.NoNestedCase","code":"case member {"}
@@ -139,13 +139,13 @@ When a function moves, or gets a new name, the run reads the old file from Git: 
 
 In all other cases, such as a new name with other code, the problems are in a place with no line, so they fail. The same is true for a file or a rule with a new name. The run then names each place of the baseline that is gone, with the arguments of `baseline rename` that carry its lines.
 
-### Carry the lines of a function <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/baseline_rename.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Carry the lines of a function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/baseline_rename.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- baseline rename "src/shop.gleam:fn get_price" "src/shop.gleam:fn get_cost"
 ```
 
-### What baseline rename says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/baseline_rename.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What baseline rename says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/baseline_rename.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Carried 1 line of the baseline from src/shop.gleam:fn get_price to src/shop.gleam:fn get_cost.
@@ -160,7 +160,7 @@ Carried 1 line of the baseline from src/shop.gleam:fn get_price to src/shop.glea
 
 CI runs `check`. It runs the same rules, and writes nothing. It compares with the commit where the branch began on the base branch, which Git calls the merge base. So the work that others merged later does not change the result.
 
-### Run the check <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/check.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run the check <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/check.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- check
@@ -170,7 +170,7 @@ The base branch is `main`. For another base branch, add `set_base_branch("develo
 
 One base branch in the standards fails when pull requests go into several branches, such as `main` and `release/1.0`. Then give the base of each run with `--base`. It wins over `set_base_branch` for that run, and it also goes with a full run and `changed`. In CI, give the base of the pull request, as [CI and pull requests](pull-requests.md#check-each-pull-request) shows.
 
-### Check a branch of release/1.0 <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/check_base.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check a branch of release/1.0 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/check_base.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- check --base=release/1.0
@@ -185,7 +185,7 @@ gleam run -m our_standards -- check --base=release/1.0
 | A line that was old before the branch | Is told, and does not fail | Is told, and does not fail |
 | A problem from before the branch, with no line | Is told, and does not fail | Fails |
 
-### A line that the branch made old <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/check_made_old.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A line that the branch made old <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/check_made_old.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Off: Lint.NoPanic

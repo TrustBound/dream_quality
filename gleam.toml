@@ -1,5 +1,5 @@
 name = "dream_quality"
-version = "0.1.0"
+version = "1.0.0"
 description = "Your team's coding standards, checked by machine."
 licences = ["MIT"]
 # The only version of Gleam that the CI and the publish workflows use.
@@ -44,5 +44,5 @@ pages = [
 ]
 
 [tools.dream_snippets]
-checked_from_version = "0.1.0"
+checked_from_version = "1.0.0"
 tested_files = ["test", ".github", "gleam.toml", "Makefile"]

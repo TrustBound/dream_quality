@@ -27,7 +27,7 @@ Your team picked its rules, and now CI must check them. This guide writes the st
 
 1. Make a module in `dev/`, such as `dev/our_standards.gleam`. You can start from this blank file, or let `gleam run -m dream_quality -- init` write it, as [the start guide](getting-started.md) shows. It runs no rule yet, so it stops with exit code 2 and says how to add one.
 
-### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/command.{run_command_line}
@@ -41,7 +41,7 @@ pub fn main() -> Nil {
 
 2. Add the rules that your team picked. This is the file of one team. Its own rule, `no_float_total`, comes from the [writing rules guide](writing-rules.md#give-a-rule-examples-a-why-and-a-link).
 
-### The standards of one team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The standards of one team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/team_command.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
@@ -94,7 +94,7 @@ All settings are Gleam code, so the compiler checks them. `run_command_line(stan
 
 The settings of a rule are the labelled arguments of the function that makes it, such as `no_nested_case(max_depth: 2)` or `few_parameters(max_unlabelled: 2)`. A value of the wrong type, a misspelled setting and a setting of another rule do not compile.
 
-### Run one rule more than once <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rule_copies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run one rule more than once <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rule_copies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_exclude, set_include, set_name}
@@ -118,7 +118,7 @@ pub fn get_standards_with_copies() -> Standards {
 
 A package can run the same rule more than once. Each copy has a name of its own, and its own settings, severity, input and files. Add each copy with `add_rule`. A copy that you forget to name has the name of the first rule, and the run stops with exit code 2, so neither copy hides the other. When two copies cover the same file, both run and both report. A `nolint` comment names one copy and leaves the other reporting. A rule with no name of its own keeps the name that its author gave it.
 
-### The guidance of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/guided_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The guidance of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/guided_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_guidance, set_part_guidance}
@@ -158,7 +158,7 @@ Each new standards has four rules that check the `nolint` comments: `Exceptions.
 
 They are rules like all others, in the module `dream_quality/rules/exceptions`. Change one with `set_rule`, or turn it off with `set_severity(Off)`:
 
-### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
@@ -219,7 +219,7 @@ A run on a part of the package, such as `-- src/pool.gleam`, is different. A rul
 
 Use it to send the problems to another system, or to check which files your `set_paths` and `set_exclude`, and the include and exclude of each rule, cover. A problem of the standards, such as a wrong rule name, a pattern that matches no file, or no rule that checks the code, is a diagnostic in the result, and `get_exit_code` gives 2, as the command does.
 
-### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Find the files with problems <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/problem_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{type Problem}
@@ -251,7 +251,7 @@ fn get_problem_path(problem: Problem) -> String {
 
 A full run writes the rules into a Markdown file, such as `STANDARDS.md`, for people to read before they write code. Name the file with `set_document`. A full run also keeps a section for agents up to date in a file that you name with `set_agent_document`, such as `AGENTS.md`. The section holds all that an agent must follow, and names no other file. Both are optional. `init` names both.
 
-### Standards that write both files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/documented_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Standards that write both files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/documented_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -300,14 +300,14 @@ pub fn get_documented_standards(root: String) -> Standards {
 }
 ```
 
-### What the run says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/document_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What the run says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/document_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Off: Lint.NoPanic
 No problems. STANDARDS.md was written. AGENTS.md was written.
 ```
 
-### The section for agents that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/agents.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The section for agents that the run writes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/agents.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```markdown
 <!-- dream_quality:agents:start doc-agents -->
@@ -330,7 +330,7 @@ Follow these rules in each change to the package `doc-agents`. `gleam run -m our
 - **Packages can share one file for agents.** `AGENTS.md` is often at the top of a repository, so the path can leave the package, such as `../AGENTS.md`. Each package keeps a section of its own, between markers with its name, and a run changes only that section. The command in the section starts with `cd` to the package when the file is in another folder. The first package makes the file. Before the first run of each further package, add the two lines with its name to the file: a file without them stops the run, as the next items say, and the message gives the two lines.
 - **A file that is not there** is made with the two lines and the rules.
 - **A file with no markers stops the run** with exit code 2, also when `check` compares it, and the file stays as it is. The message names the two lines to add. Two start markers, or an end marker before the start marker, stop the run in the same way.
-- **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/standards.md) shows all of these.
+- **The full file** has a `##` heading for each group of rules, such as `Lint`, in the order in which the standards first name it. Each rule has a `###` heading, its description, its why, its examples, how it runs and its link. An example with a code fence in it gets a longer fence. The rules that are off are a list at the end. [The full file of the example](https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/standards.md) shows all of these.
 - **The text comes from the rules, not from the code.** So two runs give the same bytes, also when the code has problems. The run writes a file only when its text changed, and says "is up to date" when it did not. Line ends do not count: a file that Git on Windows wrote with `\r\n` is up to date when its text is the same.
 - **The template of a pull request** holds the checklist when a rule is checked by a reader, with the same two markers. See [Write an item of the checklist](writing-rules.md#write-an-item-of-the-checklist). The folder of a new template is made too.
 - **These runs write nothing:** a run with `--only`, `fix`, a run that stopped with a diagnostic, and `run_standards`.
@@ -372,7 +372,7 @@ Give `--only` and `--reporter` one time each, with `=`. A name that is empty, wr
 
 On a branch that added a second nested `case`, `check --numbers` ends with these lines:
 
-### The numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/numbers.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The numbers of a branch <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/numbers.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Numbers:
@@ -389,7 +389,7 @@ Numbers:
 
 With `--config`, a team that adds the rule package `shop_standards`, raises the limit of `Functions.FewParameters` to 3, turns off `Lint.NoErrorDiscard` and adds a `Lint.NoPanic` of its own for `src/**` sees these lines above the count:
 
-### The final settings of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/config.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The final settings of a run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/config.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Settings:
@@ -406,7 +406,7 @@ Settings:
 
 To read a rule as the run has it, use the word `explain`: `gleam run -m our_standards -- explain Lint.NoNestedCase`. It prints the name, severity and input, then the description and the settings. Then come the include and the exclude patterns, the why and the link, each when the rule has it. Each part is one line. `explain` takes one rule name, and no flag or path.
 
-### Check the files that changed <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check the files that changed <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```bash
 gleam run -m our_standards -- changed
@@ -422,7 +422,7 @@ The changed files act as paths of the run: they choose which files report proble
 
 Some rules give a fix with each problem: the optional rules with `Safe` or `Unsafe` in the column Fix of [all rules](../rules.md), and each rule of your team that calls `add_fix`. The word `fix` makes these fixes.
 
-### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```bash
 gleam run -m our_standards -- fix
@@ -453,7 +453,7 @@ The copy is as large as the package with its `build` folder. The tool removes it
 
 In this package, `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. The fix adds `get_price` to `import shop/price`, and writes `get_price()`:
 
-### What fix says <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/fix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What fix says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/fix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Fixed 1 problem in 1 file:
@@ -492,7 +492,7 @@ The terminal reporter puts the problems in groups by rule, in the order of the r
 
 The team above has a file `src/cart.gleam`, with a `total` that is a `Float` and a function `cart_total`. This is its report. The rule `Shop.NoFloatTotal` of the [writing rules guide](writing-rules.md) has a why, and `Naming.NoModulePrefix` has none:
 
-### The report of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report of the team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/team.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.NoModulePrefix, 1 warning
@@ -507,7 +507,7 @@ src/cart.gleam:1:1: [Shop.NoFloatTotal] Cart has a total that is a Float
 
 The first problem is an error, so this run exits with code 1. A run that finds nothing prints `No problems.` and exits with code 0. A run that could not check your code says why, and exits with code 2:
 
-### A run with no rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/no_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A run with no rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.
@@ -525,7 +525,7 @@ The lines under the groups tell you what did not run:
 
 A run that stopped before it checked a file, such as a run with a wrong argument or a problem of the rules, shows only its diagnostics. It has no count, no `Off:` and no `Not run:` line, because nothing ran. Each diagnostic says what to do. For a wrong argument, it says to add `--help`:
 
-### A wrong argument <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/wrong_argument.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A wrong argument <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/wrong_argument.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 unknown option: --json. Add --help to see the options
@@ -537,7 +537,7 @@ A file that cannot be read or parsed, and a finding at a place that is not in it
 
 `--reporter=agent` prints a short form for a coding agent. Each group is one line, with the why when the rule has one. Each problem is one line, then its line of code. The last line gives the count and the exit code. This is the same run of the team, with `gleam run -m our_standards -- --reporter=agent`:
 
-### The agent report of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team_agent.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The agent report of the team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/team_agent.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.NoModulePrefix, 1 warning
@@ -555,7 +555,7 @@ When a diagnostic stops the run after it checked a part of the code, the agent r
 
 A reporter is a name and a function from the result of the run to text. Make one with `reporter.create_reporter`, add it with `standards.add_reporter`, and choose it with `--reporter=NAME`. A name that a reporter of the run already has stops the run with exit code 2: `the reporter name sarif is there already: give the reporter of the team another name`. The function gets a `result.RunResult`: the rules that ran, with their time, the problems, the exceptions with their reasons, the diagnostics, the rules that are off and the rules that did not run. `result.get_exit_code` gives the exit code of the run.
 
-### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/reporter.{type Reporter, create_reporter}
@@ -597,7 +597,7 @@ With `--only`, the rules of the run are the one rule and the rules of the except
 
 This is the same run of the team, with `gleam run -m our_standards -- --reporter=sarif`. The time of each rule differs in each run:
 
-### The SARIF log of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/team.sarif"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The SARIF log of the team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/team.sarif"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```json
 {
@@ -608,7 +608,7 @@ This is the same run of the team, with `gleam run -m our_standards -- --reporter
       "tool": {
         "driver": {
           "name": "dream_quality",
-          "version": "0.1.0",
+          "version": "1.0.0",
           "informationUri": "https://github.com/TrustBound/dream_quality",
           "rules": [
             {

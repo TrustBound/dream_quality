@@ -67,7 +67,7 @@ pub const schema_uri =
   "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
 
 /// The version of the tool. A test checks it against `gleam.toml`.
-pub const tool_version = "0.1.0"
+pub const tool_version = "1.0.0"
 
 /// The version of the property bags of this tool. It changes when their
 /// shape changes.

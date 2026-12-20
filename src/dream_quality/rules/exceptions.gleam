@@ -20,7 +20,7 @@ import dream_quality/internal/exceptions/exception_rules
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}
@@ -53,7 +53,7 @@ pub fn no_reason() -> Rule {
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}
@@ -86,7 +86,7 @@ pub fn unknown_rule() -> Rule {
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}
@@ -120,7 +120,7 @@ pub fn repeated() -> Rule {
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}
@@ -153,7 +153,7 @@ pub fn unused() -> Rule {
 ///
 /// Returns `no_reason`, `unknown_rule`, `repeated` and `unused`.
 ///
-/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Change the rules of the exceptions <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/exception_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_severity}

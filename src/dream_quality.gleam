@@ -1018,7 +1018,7 @@ type ExampleUnchecked {
 /// `create_kept_comments` states the other fact, and
 /// `create_checked_comments` finds the fact out only when a rule asks.
 ///
-/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1059,7 +1059,7 @@ pub fn create_removed_comments(lines: List(String)) -> Comments {
 /// `create_removed_comments` states the other fact, and
 /// `create_checked_comments` finds the fact out only when a rule asks.
 ///
-/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1098,7 +1098,7 @@ pub fn create_kept_comments(lines: List(String)) -> Comments {
 /// Returns the comments. `is_removed_by_git` calls `check` each time that
 /// a rule asks, and never when no rule asks.
 ///
-/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1138,7 +1138,7 @@ pub fn create_checked_comments(
 /// Returns the lines, in the order of the message. They are not in the
 /// title or the body of the message.
 ///
-/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1177,7 +1177,7 @@ pub fn get_comment_lines(comments: Comments) -> List(String) {
 /// Returns true only when the tool knows that the commit does not get the
 /// lines. It can start programs: ask it only for a line that matters.
 ///
-/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The comments of a message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_comments.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1219,7 +1219,7 @@ pub fn is_removed_by_git(comments: Comments) -> Bool {
 /// the severity of the rule. When the span is not in the file, the run stops
 /// for that file with the error `PlaceOutsideFile`.
 ///
-/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1306,7 +1306,7 @@ pub fn create_finding(
 /// line end. When the file has no such line, the run stops for that file with
 /// the error `PlaceOutsideFile`.
 ///
-/// ### Report a whole line <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Report a whole line <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1363,7 +1363,7 @@ pub fn create_line_finding(
 ///
 /// Returns the finding with the fix after its other fixes.
 ///
-/// ### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1393,7 +1393,7 @@ pub fn add_fix(finding: Finding, fix: Fix) -> Finding {
 ///
 /// Returns the example. Give it to the rule with `set_examples`.
 ///
-/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1479,7 +1479,7 @@ pub fn create_example(
 /// inputs allowed, no file patterns, no settings, no link, no why and no
 /// examples. The name is the name that reports and `nolint` comments use.
 ///
-/// ### Make a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Make a rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/create_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1552,7 +1552,7 @@ pub fn create_rule(
 /// can say where a rule came from. The rules keep their order. A team can
 /// change each rule with `set_rule`, and turn it off with `set_severity(Off)`.
 ///
-/// ### The rule package of a team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/shop_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rule package of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/shop_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// //// The rule package of a shop team: a small rule package, as a team would
@@ -1619,7 +1619,7 @@ pub fn create_package(
 ///
 /// Returns the name that `create_package` got.
 ///
-/// ### Read a rule package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_rule_names.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read a rule package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/package_rule_names.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{get_name, get_package_name, get_package_rules}
@@ -1643,7 +1643,7 @@ pub fn get_package_name(package: RulePackage) -> String {
 ///
 /// Returns the rules in the order that `create_package` got them.
 ///
-/// ### Read a rule package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_rule_names.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read a rule package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/package_rule_names.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{get_name, get_package_name, get_package_rules}
@@ -1668,7 +1668,7 @@ pub fn get_package_rules(package: RulePackage) -> List(Rule) {
 /// Returns the rule with the link. `explain` and SARIF show it. A
 /// rule has no link until you set one.
 ///
-/// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, set_link, set_why}
@@ -1691,7 +1691,7 @@ pub fn set_link(rule: Rule, link: String) -> Rule {
 /// Returns the rule with the why. `explain` and SARIF show it. A
 /// rule has no why until you set one.
 ///
-/// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Explain a rule to your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/explained_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, set_link, set_why}
@@ -1715,7 +1715,7 @@ pub fn set_why(rule: Rule, why: String) -> Rule {
 /// Returns the rule with the guidance. A text of only spaces and line
 /// breaks is no guidance. A second guidance replaces the first.
 ///
-/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1782,7 +1782,7 @@ pub fn set_guidance(rule: Rule, guidance: String) -> Rule {
 /// of the standards. A part with spaces at its end is the part without
 /// them, as the rules read headings.
 ///
-/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1847,7 +1847,7 @@ pub fn set_part_guidance(
 /// Returns the rule. A rule with no such setting has no parts, so a team
 /// can give it no guidance for a part.
 ///
-/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1908,7 +1908,7 @@ pub fn set_parts(rule: Rule, setting setting: TextsSetting) -> Rule {
 /// checks each example: the rule must report the bad source and must not
 /// report the good source. Each wrong example stops the run with exit code 2.
 ///
-/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1994,7 +1994,7 @@ pub fn set_examples(rule: Rule, examples: List(Example)) -> Rule {
 /// reports a name that does not have the form `Department.Name`, and two
 /// rules with one name, with exit code 2.
 ///
-/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2025,7 +2025,7 @@ pub fn set_name(rule: Rule, name: String) -> Rule {
 /// Returns the rule with the new severity. `Off` turns the rule off, and its
 /// `nolint` comments then do nothing.
 ///
-/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2056,7 +2056,7 @@ pub fn set_severity(rule: Rule, severity: Severity) -> Rule {
 /// Returns the rule with the new input. A run reports an input that the rule
 /// does not allow, with exit code 2.
 ///
-/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2095,7 +2095,7 @@ pub fn set_input(rule: Rule, input: Input) -> Rule {
 /// function" allows only `AllFiles`. A run reports a rule whose input is not
 /// in the list, with exit code 2.
 ///
-/// ### Allow only one input <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/few_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Allow only one input <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/few_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2139,7 +2139,7 @@ pub fn set_allowed_inputs(rule: Rule, inputs: List(Input)) -> Rule {
 /// nothing. So a team that turns off the rules of the exceptions still
 /// cannot hide a problem of this rule.
 ///
-/// ### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, is_exceptions_allowed, set_exceptions_allowed}
@@ -2168,7 +2168,7 @@ pub fn set_exceptions_allowed(rule: Rule, allowed: Bool) -> Rule {
 /// covers every file. A run reports a pattern that matches no file of the
 /// package, with exit code 2.
 ///
-/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2201,7 +2201,7 @@ pub fn set_include(rule: Rule, patterns: List(String)) -> Rule {
 /// still sees these files. A run reports a pattern that matches no file of
 /// the package, with exit code 2.
 ///
-/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2235,7 +2235,7 @@ pub fn set_exclude(rule: Rule, patterns: List(String)) -> Rule {
 /// with `get_int`, so `explain` shows the value that the check uses. A run
 /// reports a value below the minimum of the setting, with exit code 2.
 ///
-/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2298,7 +2298,7 @@ pub fn set_int(
 ///
 /// Returns the name that reports, `nolint` comments and `explain` use.
 ///
-/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
@@ -2324,7 +2324,7 @@ pub fn get_name(rule: Rule) -> String {
 ///
 /// Returns the one sentence that says what the rule checks.
 ///
-/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
@@ -2351,7 +2351,7 @@ pub fn get_description(rule: Rule) -> String {
 /// Returns `Some` with the link that `set_link` gave, or `None` when the rule
 /// has no link.
 ///
-/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
@@ -2378,7 +2378,7 @@ pub fn get_link(rule: Rule) -> Option(String) {
 /// Returns `Some` with the why that `set_why` gave, or `None` when the rule
 /// has no why.
 ///
-/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Describe a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/describe_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, get_description, get_link, get_name, get_why}
@@ -2404,7 +2404,7 @@ pub fn get_why(rule: Rule) -> Option(String) {
 ///
 /// Returns `None` for a rule with no guidance.
 ///
-/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2462,7 +2462,7 @@ pub fn get_guidance(rule: Rule) -> Option(String) {
 /// Gets the guidance of a team for each part of the rule, as part and text,
 /// in the order of `set_part_guidance`.
 ///
-/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2522,7 +2522,7 @@ pub fn get_part_guidances(rule: Rule) -> List(#(String, String)) {
 ///
 /// Returns an empty list for a rule with no parts.
 ///
-/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The guidance of a rule and of its parts <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2584,7 +2584,7 @@ pub fn get_parts(rule: Rule) -> List(String) {
 ///
 /// Returns the examples in the order of `set_examples`, or an empty list.
 ///
-/// ### Read the examples of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_examples.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the examples of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_examples.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Example, type Rule, Example, get_examples}
@@ -2609,7 +2609,7 @@ pub fn get_examples(rule: Rule) -> List(Example) {
 ///
 /// Returns `Error`, unless `set_severity` changed it.
 ///
-/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2633,7 +2633,7 @@ pub fn get_severity(rule: Rule) -> Severity {
 ///
 /// Returns `EachFile`, unless `set_input` changed it.
 ///
-/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2657,7 +2657,7 @@ pub fn get_input(rule: Rule) -> Input {
 ///
 /// Returns `True`, unless `set_exceptions_allowed` changed it.
 ///
-/// ### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Forbid the exceptions of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/strict_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, is_exceptions_allowed, set_exceptions_allowed}
@@ -2683,7 +2683,7 @@ pub fn is_exceptions_allowed(rule: Rule) -> Bool {
 ///
 /// Returns an empty list when the rule covers every file.
 ///
-/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2707,7 +2707,7 @@ pub fn get_include(rule: Rule) -> List(String) {
 ///
 /// Returns an empty list when the rule skips no file.
 ///
-/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read how a rule runs <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_run_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2732,7 +2732,7 @@ pub fn get_exclude(rule: Rule) -> List(String) {
 /// Returns each setting with its value, in the order that they were set. A
 /// setting that the rule never set is not in the list.
 ///
-/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2772,7 +2772,7 @@ pub fn get_setting_values(rule: Rule) -> List(SettingValue) {
 /// a setting that the rule never sets is not checked, and `get_int` gives
 /// its default as it is.
 ///
-/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2831,7 +2831,7 @@ pub fn create_int_setting(
 /// says what the texts are, and `default` is the value of a rule that did
 /// not set it.
 ///
-/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -2906,7 +2906,7 @@ pub fn create_texts_setting(
 /// stops with exit code 2 at a pattern that does not parse, with its
 /// column.
 ///
-/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3000,7 +3000,7 @@ pub fn create_pattern_setting(
 /// with `SettingValueUnknown`, also one that a team sets by the name of the
 /// setting with `set_texts`.
 ///
-/// ### A setting of choices <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/choice_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A setting of choices <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/choice_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3061,7 +3061,7 @@ pub fn create_choice_setting(
 /// ordered setting when it writes them as a list, and uses bullets for the
 /// texts of any other setting.
 ///
-/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3097,7 +3097,7 @@ pub fn set_ordered(setting: TextsSetting) -> TextsSetting {
 /// Returns the rule with the value. A second value for the same setting
 /// takes the place of the first.
 ///
-/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3172,7 +3172,7 @@ pub fn set_texts(
 ///
 /// Returns the value that the rule set, or the default of the setting.
 ///
-/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule with a list of words <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/allowed_words_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3240,7 +3240,7 @@ pub fn get_texts(settings: Settings, setting: TextsSetting) -> List(String) {
 /// Returns the value that the rule set, or the default of the setting when
 /// the rule did not set it.
 ///
-/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3295,7 +3295,7 @@ pub fn get_int(settings: Settings, setting: IntSetting) -> Int {
 ///
 /// Returns the name from `create_int_setting` or `create_texts_setting`.
 ///
-/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3329,7 +3329,7 @@ pub fn get_setting_name(value: SettingValue) -> String {
 /// Returns `True` for a setting of texts that `set_ordered` marked, and
 /// `False` for any other setting, also for a whole number.
 ///
-/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A setting whose order is its meaning <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/ordered_setting.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3367,7 +3367,7 @@ pub fn is_ordered_setting(value: SettingValue) -> Bool {
 ///
 /// Returns the description from `create_int_setting` or `create_texts_setting`.
 ///
-/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3400,7 +3400,7 @@ pub fn get_setting_description(value: SettingValue) -> String {
 ///
 /// Returns the text that `explain` shows for the value.
 ///
-/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### List the settings of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/list_settings.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3434,7 +3434,7 @@ pub fn format_setting_value(value: SettingValue) -> String {
 /// Returns the text that a `ValueChange` of the part "input" holds, so a
 /// team that reads the changes of its rules can compare them with an input.
 ///
-/// ### Find a widened input <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/input_change.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find a widened input <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/input_change.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3468,7 +3468,7 @@ pub fn format_input(input: Input) -> String {
 /// Returns the word that a `ValueChange` of the part "kinds" holds, and
 /// that the reports of the tool write for the kind.
 ///
-/// ### List the kinds of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rule_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### List the kinds of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, format_message_kind, get_message_kinds}
@@ -3495,7 +3495,7 @@ pub fn format_message_kind(kind: MessageKind) -> String {
 /// `PlaceOutsideFile` error, so a team that writes its own message for
 /// the error gives the same words.
 ///
-/// ### Write a place outside a file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/outside_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a place outside a file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/outside_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type ReportedPlace, format_reported_place}
@@ -3521,7 +3521,7 @@ pub fn format_reported_place(place: ReportedPlace) -> String {
 /// empty when the rule is the same. The run shows these changes, so a team
 /// sees what it changed in a rule package.
 ///
-/// ### See what a team changed <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/package_rule_changes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### See what a team changed <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/package_rule_changes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type SettingChange, get_setting_changes, set_severity}
@@ -3592,7 +3592,7 @@ pub fn get_setting_changes(
 /// each link that is not a URI, then each wrong example. In each group, the problems come in the order of the
 /// rules.
 ///
-/// ### Find two rules with one name <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/check_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find two rules with one name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/check_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type RuleProblem, type ValidRules, validate_rules}
@@ -3616,7 +3616,7 @@ pub fn validate_rules(
 ///
 /// Returns the list, for a run that counts or names its rules.
 ///
-/// ### Read the rules of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/checked_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the rules of a run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/checked_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3663,7 +3663,7 @@ pub fn get_valid_rules(rules: ValidRules) -> List(Rule) {
 /// that is off has the same problems as the rule that was on, which is
 /// none. A run skips a rule that is off, as with `set_severity(rule, Off)`.
 ///
-/// ### Turn a rule off for one run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/checked_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Turn a rule off for one run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/checked_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3711,7 +3711,7 @@ pub fn set_rules_off(
 ///
 /// Returns the path that reports show, relative to the root of the package.
 ///
-/// ### Read the path of a file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_space_in_path.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the path of a file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/no_space_in_path.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3750,7 +3750,7 @@ pub fn get_path(file: File) -> String {
 /// `test` or `dev` folder, without `.gleam`. For `src/shop/cart.gleam` it is
 /// `shop/cart`.
 ///
-/// ### Check all files together <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check all files together <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3815,7 +3815,7 @@ pub fn get_module_name(file: File) -> String {
 /// Returns `Source`, `Test` or `Dev`, from the first `src`, `test` or `dev`
 /// folder of the path. A file in none of them is `Source`.
 ///
-/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3852,7 +3852,7 @@ pub fn get_kind(file: File) -> ModuleKind {
 ///
 /// Returns the text of the file, for a check that reads lines or words.
 ///
-/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give a rule a setting <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/max_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3905,7 +3905,7 @@ pub fn get_source(file: File) -> String {
 /// Returns the glance module: its imports, types, constants and functions,
 /// each with its span. Give a span to `create_finding`.
 ///
-/// ### Read the syntax tree <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the syntax tree <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -3980,7 +3980,7 @@ pub fn get_syntax(file: File) -> Module {
 /// of the package for a rule with the input `AllFiles`, in the order of the
 /// run.
 ///
-/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check all files in one call <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/no_dev_modules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4018,7 +4018,7 @@ pub fn get_files(files: Files) -> List(File) {
 /// Returns the path as `OnTexts` names it, relative to the root of the
 /// package. Reports show this path.
 ///
-/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4067,7 +4067,7 @@ pub fn get_text_path(file: TextFile) -> String {
 ///
 /// Returns the whole text, as the file holds it.
 ///
-/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4118,7 +4118,7 @@ pub fn get_text(file: TextFile) -> String {
 /// the severity of the rule. When the file has no such line, the run stops
 /// for that file with the error `PlaceOutsideFile`.
 ///
-/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4173,7 +4173,7 @@ pub fn create_text_finding(
 /// text, and the report shows the line and the column of its first byte.
 /// Use `create_text_finding` for a whole line.
 ///
-/// ### Report each TODO at its column <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/todo_text_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Report each TODO at its column <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/todo_text_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4238,7 +4238,7 @@ pub fn create_text_span_finding(
 /// Returns each text file that the check reads. A check with no path gets
 /// none.
 ///
-/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4290,7 +4290,7 @@ pub fn get_text_files(texts: Texts) -> List(TextFile) {
 /// `ebin`, `gen`, `_build`, `deps`, `node_modules` or `.git`, except
 /// under the folders `src`, `test` and `dev` beside a `gleam.toml`.
 ///
-/// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4339,7 +4339,7 @@ pub fn get_paths(texts: Texts) -> List(String) {
 /// Returns the finding. Its problem has the path, the line 0, and no code.
 /// A reporter shows the path alone.
 ///
-/// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4387,7 +4387,7 @@ pub fn create_file_finding(path: String, message message: String) -> Finding {
 /// Returns `True` also for a check of texts with no path, which reads no
 /// text and gets only the paths of the package.
 ///
-/// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Report a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/necessary_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4436,7 +4436,7 @@ pub fn is_text_check(rule: Rule) -> Bool {
 /// Returns `True` for a rule with the check `OnTypes`. The command asks the
 /// compiler for the types only when such a rule is on.
 ///
-/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4526,7 +4526,7 @@ pub fn is_types_check(rule: Rule) -> Bool {
 /// Returns the paths of a rule with the check `OnTexts`, and an empty list
 /// for a rule that reads modules.
 ///
-/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule that reads gleam.toml <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/licence_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4585,7 +4585,7 @@ pub fn get_text_paths(rule: Rule) -> List(String) {
 /// the severity of the rule, at the place of the message. A line outside
 /// the message names the title.
 ///
-/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4662,7 +4662,7 @@ pub fn create_message_finding(
 /// Give a suggestion only when it is certain: check it again with the rule
 /// before you give it.
 ///
-/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4747,7 +4747,7 @@ pub fn set_suggestion(
 /// team for that part below the problem. Name a part that `get_parts` of
 /// the rule gives.
 ///
-/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4827,7 +4827,7 @@ pub fn set_part(finding: MessageFinding, part: String) -> MessageFinding {
 ///
 /// Returns `None` for a problem of no part.
 ///
-/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4906,7 +4906,7 @@ pub fn get_part(problem: Problem) -> Option(String) {
 ///
 /// Returns `None` for a problem with no suggestion.
 ///
-/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The part and the better text of a problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/finding_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -4989,7 +4989,7 @@ pub fn get_suggestion(problem: Problem) -> Option(String) {
 /// `below_title` says whether the line below the title is empty, holds the
 /// body, or is not there.
 ///
-/// ### The body of a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The body of a commit message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type BodyLine, Commit, create_message, get_body_lines}
@@ -5021,7 +5021,7 @@ pub fn create_message(kind kind: MessageKind, text text: String) -> Message {
 /// first line of the body is line 3; when the body starts below the title,
 /// it is line 2. A message with only a title has no lines.
 ///
-/// ### The body of a commit message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/message_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The body of a commit message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/message_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type BodyLine, Commit, create_message, get_body_lines}
@@ -5049,7 +5049,7 @@ pub fn get_body_lines(message: Message) -> List(BodyLine) {
 /// Returns `True` for an item of the checklist, and `False` for a rule that
 /// the tool checks.
 ///
-/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5134,7 +5134,7 @@ pub fn is_reader_check(rule: Rule) -> Bool {
 /// Returns the steps of `ByReader`, in order, and no step for a rule that
 /// the tool checks.
 ///
-/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5220,7 +5220,7 @@ pub fn get_reader_steps(rule: Rule) -> List(String) {
 /// Returns the `good` text of `ByReader`, and an empty text for a rule that
 /// the tool checks.
 ///
-/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5306,7 +5306,7 @@ pub fn get_reader_good(rule: Rule) -> String {
 /// Returns the `fix` text of `ByReader`, and an empty text for a rule that
 /// the tool checks.
 ///
-/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5391,7 +5391,7 @@ pub fn get_reader_fix(rule: Rule) -> String {
 /// Returns the kinds of a rule with the check `OnMessages`, and an empty
 /// list for a rule that reads files.
 ///
-/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5476,7 +5476,7 @@ pub fn get_message_kinds(rule: Rule) -> List(MessageKind) {
 /// change of the kinds of a rule of a package shows in the report as
 /// `kinds: commit -> commit pull_request`.
 ///
-/// ### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5508,7 +5508,7 @@ pub fn set_message_kinds(rule: Rule, kinds: List(MessageKind)) -> Rule {
 /// that Git ignores. Each path is relative to the root of the package. A
 /// run makes the files from Git itself.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5610,7 +5610,7 @@ pub fn create_repository_files(
 /// the staged files at a commit, or the files of the commit that the run
 /// judges. A submodule is not a file, so it is not in the list.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5709,7 +5709,7 @@ pub fn get_tracked_files(files: RepositoryFiles) -> List(String) {
 /// by the merge, and a file that moved counts as added. The list is empty
 /// on the base branch.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5808,7 +5808,7 @@ pub fn get_added_files(files: RepositoryFiles) -> List(AddedFile) {
 /// `core.excludesFile`, with their negations. A tracked file does not
 /// change the answer.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -5905,7 +5905,7 @@ pub fn get_ignored_paths(files: RepositoryFiles) -> List(String) {
 /// Checks whether the check of a rule reads the files of Git,
 /// `OnRepository`.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -6010,7 +6010,7 @@ pub fn is_repository_check(rule: Rule) -> Bool {
 /// Gets the paths that a check of the repository asks Git about, from the
 /// settings of the rule. It is empty for every other check.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -6119,7 +6119,7 @@ pub fn get_ignore_paths(rule: Rule) -> List(String) {
 /// problem is about a whole file, with the line 0. A rule that is off, or
 /// that reads something else, finds nothing.
 ///
-/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for log files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/repository_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -6229,7 +6229,7 @@ pub fn run_rules_on_repository(
 /// no problem is a problem of one of the four rules of the exceptions,
 /// when that rule is in `rules`.
 ///
-/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A rule for the name of a branch <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -6306,7 +6306,7 @@ pub fn run_rules_on_messages(
 /// `SourceUnparseable` and `PlaceOutsideFile`. The message names the path, and
 /// the cause is the tool error.
 ///
-/// ### Read the message of a tool error <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/dream_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the message of a tool error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/dream_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{get_message}
@@ -6344,7 +6344,7 @@ pub fn quality_error_to_dream_error(
 /// Returns `#(line, column)`, both counted from 1. The column counts
 /// graphemes, so `é` is one column.
 ///
-/// ### Find the line and column of each problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/positions.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find the line and column of each problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/positions.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type LintReport, type Problem, byte_to_position}
@@ -6373,7 +6373,7 @@ pub fn byte_to_position(source: String, byte: Int) -> #(Int, Int) {
 /// The module name and the kind come from the path, as `get_module_name`
 /// and `get_kind` say. A `nolint` comment can name only a rule of `rules`.
 ///
-/// ### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -6420,7 +6420,7 @@ pub fn run_rules_on_file(
 /// line uses it to read a file where the command names it, and to report it
 /// at its path in the package.
 ///
-/// ### Lint a copy of a file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Lint a copy of a file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/lint_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_errors.{type Error}
@@ -6490,7 +6490,7 @@ pub fn run_rules_on_file_at(
 /// place that is not in a file, the outcome of that file is the error
 /// `PlaceOutsideFile`.
 ///
-/// ### Lint a file with an unchecked file <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Lint a file with an unchecked file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/lint_package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -6535,7 +6535,7 @@ pub fn run_rules_on_package(
 /// The test kit in `dream_quality/sample` runs on it, and so can an editor
 /// that checks text that is not saved.
 ///
-/// ### Lint code in memory <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/lint_sources.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Lint code in memory <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/lint_sources.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -6571,7 +6571,7 @@ pub fn run_rules_on_sources(
 /// with exit code 2. A team starts its own standards from the blank file below
 /// in `dev/`, and runs it with `gleam run -m our_standards`.
 ///
-/// ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Start your standards <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/blank_standards.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/command.{run_command_line}

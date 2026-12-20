@@ -23,13 +23,13 @@ The hooks are a choice of each person. CI runs `check` with or without them.
 
 Run `hook install` in the package, with the module of your standards.
 
-### Install the hooks <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/hook_install.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Install the hooks <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/hook_install.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- hook install
 ```
 
-### What hook install writes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_install.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What hook install writes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hook_install.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
@@ -59,7 +59,7 @@ The check uses the staged files and the staged rules, not the files on disk. A c
 
 The hook shows the report of the staged files, and Git makes no commit.
 
-### A commit stops <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_commit_stops.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A commit stops <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hook_commit_stops.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoNestedCase, 1 error
@@ -78,7 +78,7 @@ Repair the problem, stage it, and commit again. `git commit --no-verify` makes t
 
 When the staged code repairs a problem of the baseline, the hook removes its line, and the commit gets the smaller baseline.
 
-### A repair updates the baseline <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_commit_repair.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A repair updates the baseline <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hook_commit_repair.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 dream_quality: updated standards_baseline/src/shop/cart.gleam.jsonl in this commit
@@ -129,7 +129,7 @@ A private build that is broken, such as after a move of the repository or a stop
 
 `hook install` never changes a hook that is there. It writes the others, and shows the line to add at the end of that hook.
 
-### A pre-push hook was there <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_install_kept.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A pre-push hook was there <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hook_install_kept.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
@@ -143,7 +143,7 @@ The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.
 
 When Git has `core.hooksPath`, other people can share that folder. Then `hook install` writes only the scripts, and shows a line for each hook.
 
-### With core.hooksPath <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_install_shared.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### With core.hooksPath <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hook_install_shared.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
@@ -175,13 +175,13 @@ Run `hook install` in each package. Each package keeps its own check, and a seco
 
 ## Remove the hooks
 
-### Remove the hooks <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/hook_remove.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Remove the hooks <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/hook_remove.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- hook remove
 ```
 
-### What hook remove deletes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/hook_remove.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What hook remove deletes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hook_remove.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Deleted .git/dream_quality-hooks/%2F/pre-commit

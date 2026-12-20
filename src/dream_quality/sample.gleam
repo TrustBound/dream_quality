@@ -153,7 +153,7 @@ pub type Mismatch {
 ///
 /// Returns the sample. The path is checked when a rule runs.
 ///
-/// ### Make a sample <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Make a sample <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/sample.{type Sample, create_sample}
@@ -176,7 +176,7 @@ pub fn create_sample(path path: String, source source: String) -> Sample {
 /// sample reports problems, and a rule with the input `AllFiles` sees them
 /// all.
 ///
-/// ### Make a sample of two files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Make a sample of two files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/sample.{
@@ -220,7 +220,7 @@ pub fn add_file(
 /// an error. A pattern of the rule that matches no file is not an error.
 /// The four rules of the exceptions run with their defaults.
 ///
-/// ### Run a rule on a sample <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run a rule on a sample <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
@@ -276,7 +276,7 @@ pub fn run_rule(sample: Sample, rule: Rule) -> Result(SampleRun, SampleError) {
 /// files and the problems. A problem that a `nolint` comment covers has no
 /// fix here.
 ///
-/// ### List the fixes of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fix_titles.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### List the fixes of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_fix_titles.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type ProblemFix}
@@ -315,7 +315,7 @@ pub fn get_fixes(run: SampleRun) -> List(ProblemFix) {
 /// overlap, and with the cause `EditOutsideText` when an edit has a span
 /// that is not in the text of the file.
 ///
-/// ### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Test the fix of a rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_fixes.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{no_needless_qualification}
@@ -355,7 +355,7 @@ pub fn get_fixed_source(
 /// its rule, severity, line, column, message and line of code. A problem
 /// of a `nolint` comment has the name of a rule of the exceptions.
 ///
-/// ### Read the lines of the problems <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the lines of the problems <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_nested_case}
@@ -385,7 +385,7 @@ pub fn get_problems(run: SampleRun) -> List(Problem) {
 ///
 /// Returns the expected problem. Give it to `validate_problems`.
 ///
-/// ### Expect a problem <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Expect a problem <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_run.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
@@ -423,7 +423,7 @@ pub fn create_expected_problem(
 /// Returns the expected problem, which `validate_problems` compares by its
 /// path and its message.
 ///
-/// ### Expect a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_missing_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Expect a file that does not exist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_missing_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/sample.{
@@ -461,7 +461,7 @@ pub fn create_expected_file_problem(
 ///
 /// Returns the expected problem with the path.
 ///
-/// ### Expect a problem in one of two files <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Expect a problem in one of two files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_two_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/sample.{
@@ -499,7 +499,7 @@ pub fn set_path(expected: ExpectedProblem, path: String) -> ExpectedProblem {
 /// counts two times. An empty list expects no problem. Returns the
 /// `Mismatch` in all other cases, also when the rule did not run.
 ///
-/// ### Check a rule with plain assert <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Check a rule with plain assert <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
@@ -549,7 +549,7 @@ pub fn validate_problems(
 /// problems, the text has the expected problems and then the reported
 /// problems, in the form of `format_problems`.
 ///
-/// ### Show a mismatch <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show a mismatch <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/names.{no_module_prefix}
@@ -615,7 +615,7 @@ pub fn format_mismatch(mismatch: Mismatch) -> String {
 ///
 /// Returns the lines, or `no problems` for an empty list.
 ///
-/// ### Show the problems of a run <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/sample_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Show the problems of a run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sample_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_nested_case}

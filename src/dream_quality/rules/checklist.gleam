@@ -19,7 +19,7 @@ import gleam/list.{any, filter, filter_map, map}
 /// Returns the rule, for the titles of the items in `items`. A pull request
 /// whose text has no box for an item gets a problem at its first line.
 ///
-/// ### The rules of the boxes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/checklist_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of the boxes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/checklist_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -72,7 +72,7 @@ pub fn missing_box(items items: List(String)) -> Rule {
 /// Returns the rule, for the titles of the items in `items`. An open box
 /// gets a problem at its line.
 ///
-/// ### The rules of the boxes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/checklist_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of the boxes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/checklist_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{

@@ -222,7 +222,7 @@ pub type TypesError {
 /// Returns the name, such as `shop`. The `package` of each `Named` type of
 /// this package has the same text.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -347,7 +347,7 @@ pub fn get_package_name(types: PublicTypes) -> String {
 /// Returns the target. The compiler gives the types for this one target,
 /// so a function that exists only for the other target is not in them.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -471,7 +471,7 @@ pub fn get_target(types: PublicTypes) -> String {
 /// Returns each name as an `import` writes it, such as `shop/cart`, in
 /// alphabetical order. A module with no public item is in the list too.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -595,7 +595,7 @@ pub fn get_modules(types: PublicTypes) -> List(String) {
 /// Returns `True` when the module is in the public API. A hidden module,
 /// a test module and a module that does not exist give `False`.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -720,7 +720,7 @@ pub fn has_module(types: PublicTypes, module: String) -> Bool {
 /// with this name: it is private, it has `@internal`, or the module is not
 /// public.
 ///
-/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -808,7 +808,7 @@ pub fn get_function(
 /// Returns them in alphabetical order, or an empty list when the module is
 /// not public.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -935,7 +935,7 @@ pub fn get_functions(
 /// Returns them in alphabetical order, or an empty list when the module is
 /// not public.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1062,7 +1062,7 @@ pub fn get_custom_types(
 /// Returns them in alphabetical order, or an empty list when the module is
 /// not public.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1186,7 +1186,7 @@ pub fn get_aliases(types: PublicTypes, module: String) -> List(PublicAlias) {
 /// Returns them in alphabetical order, or an empty list when the module is
 /// not public.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1314,7 +1314,7 @@ pub fn get_constants(
 /// Returns `False` for a type in a hidden module, a type with `@internal`,
 /// and a private type.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1445,7 +1445,7 @@ pub fn has_public_type(
 /// that is `Option(List(Int))`, `List(Int)` and `Int`. The parameters and
 /// the return of a function type and the elements of a tuple count too.
 ///
-/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Tell the size of the public API <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/public_api_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -1575,7 +1575,7 @@ pub fn walk_named_types(type_: Type) -> List(Type) {
 ///
 /// Returns `False` for a type of the same name in another module.
 ///
-/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{

@@ -18,7 +18,7 @@ The commit rules are rules of messages. The `commit-msg` hook runs them on each 
 
 `message` runs the rules of messages on one file, as the hook does. Git keeps the message of the last commit in `.git/COMMIT_EDITMSG`, so you can try a rule on it with no commit.
 
-### Check one message <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/message.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check one message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/message.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- message .git/COMMIT_EDITMSG
@@ -32,7 +32,7 @@ Most teams start with the title. `create_title_form` takes the types of the team
 
 Each step is a function that gives its own standards, so that the guide can test it. In your package, put its imports and its `add_rule` lines in the file that `init` wrote, `dev/our_standards.gleam`, as [Choose the rules of your team](choosing-rules.md#try-one-rule) shows for an optional rule.
 
-### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
@@ -61,13 +61,13 @@ pub fn get_shop_title_standards() -> Standards {
 
 This message has four mistakes in its title:
 
-### A title with four mistakes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/messages/shop_bad_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A title with four mistakes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/messages/shop_bad_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Fix(Cart): Keep the total.
 ```
 
-### What step 1 reports <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/shop_commit_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What step 1 reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/shop_commit_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.CommitTitle, 3 errors
@@ -89,7 +89,7 @@ Each problem names one part of the title that is wrong, so you can repair them o
 
 A template asks each commit for the same sections. `create_template` takes the headings, and four rules take the same template, so they can never disagree.
 
-### The title and the template <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The title and the template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
@@ -128,7 +128,7 @@ pub fn get_shop_template_standards() -> Standards {
 
 Headings that start with `#` need one more step. Git takes a line that starts with `#` for a comment, and by default it removes those lines when it opens the editor. Tell Git to keep them:
 
-### Keep the headings <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/commit_cleanup.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Keep the headings <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/commit_cleanup.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 git config commit.cleanup scissors
@@ -138,7 +138,7 @@ With `scissors`, Git removes only the lines below its scissors line. The tool re
 
 This message has its sections in the wrong order, an empty section, and a line before the first heading:
 
-### A body with three mistakes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/messages/shop_bad_sections.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A body with three mistakes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/messages/shop_bad_sections.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fix(cart): keep the total
@@ -151,7 +151,7 @@ The total was off.
 ## Why
 ```
 
-### What step 2 reports <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/shop_commit_template.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What step 2 reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/shop_commit_template.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.CommitSectionOrder, 1 error
@@ -170,7 +170,7 @@ commit message:3:1: [Git.TextBeforeSections] the body has text before the headin
 
 A rule says what is wrong. Your team knows how to do it well: what a scope names, and what goes in each section. `set_guidance` gives those words for a rule, and `set_part_guidance` for one heading of the template.
 
-### The words of the team <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/rules/shop_commit_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The words of the team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_guidance.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_guidance, set_part_guidance}
@@ -220,7 +220,7 @@ pub fn get_shop_guidance_standards() -> Standards {
 
 This message has a scope that is not on the list, and the mistakes of step 2:
 
-### A message for step 3 <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/messages/shop_guided.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A message for step 3 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/messages/shop_guided.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fix(checkout): keep the total
@@ -235,7 +235,7 @@ The total was off.
 
 The output shows the words of the team with the problems:
 
-### What step 3 reports <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/shop_commit_guidance.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What step 3 reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/shop_commit_guidance.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.CommitSectionOrder, 1 error
@@ -259,7 +259,7 @@ The guidance of a rule prints below the header of its group, and the guidance of
 
 ## A message that passes
 
-### A message with each part <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/messages/shop_good.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A message with each part <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/messages/shop_good.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 fix(cart): keep the total
@@ -271,7 +271,7 @@ fix(cart): keep the total
 - round the total one time
 ```
 
-### What a passing message reports <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/shop_commit_good.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What a passing message reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/shop_commit_good.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 No problems.
@@ -283,7 +283,7 @@ Add the rules to the standards of your package, and install the hooks with `hook
 
 When your team squashes each pull request into one commit, the title of the pull request becomes the title of that commit on the main branch. Give the title rule both kinds of message with `set_message_kinds`, so one rule with one set of settings reads the title of each commit and the title of the pull request:
 
-### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The title rule of a team that squashes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/squash_kinds.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -308,7 +308,7 @@ pub fn get_squashed_kinds() -> List(MessageKind) {
 
 In CI, the run reads the pull request from a file, as [CI and pull requests](pull-requests.md) shows: `gleam run -m our_standards -- --pull-request=pull_request.json --branch=feature/cart`. A pull request with the title `Feat(cart): add the coupon` gets the problem and a better title to copy. The tool never changes the title:
 
-### What a pull request title reports <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/output/squash_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What a pull request title reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/squash_title.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.CommitTitle, 1 error
