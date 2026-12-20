@@ -3,9 +3,9 @@
 .PHONY: build test format lint check-snippets check clean docs hooks
 
 # The base of each check: the branch of the remote that
-# scripts/dream-standards-ref names. A check counts only the commits of the
+# scripts/base-branch names. A check counts only the commits of the
 # branch from there.
-STANDARDS_BASE = origin/$(shell tr -d '[:space:]' < scripts/dream-standards-ref)
+STANDARDS_BASE = origin/$(shell tr -d '[:space:]' < scripts/base-branch)
 
 # Run the tests with the line coverage gate (fails below 100%).
 test:

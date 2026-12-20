@@ -80,7 +80,7 @@ jobs:
       - name: Run the tool on its own code
         # GitHub checks out a detached commit, so the step names the branch:
         # the head branch of a pull request, or the pushed branch.
-        run: gleam run -m our_standards -- check --base="origin/$(tr -d '[:space:]' < scripts/dream-standards-ref)" --branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
+        run: gleam run -m our_standards -- check --base="origin/$(tr -d '[:space:]' < scripts/base-branch)" --branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
 
       - name: Check docs code blocks against tested snippets
         run: gleam run -m dream_snippets

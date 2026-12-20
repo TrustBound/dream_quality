@@ -29,6 +29,7 @@ import fixtures/packages.{
 import fixtures/projects.{
   create_config_package, create_package_with, create_pkgmix, create_warn_package,
 }
+import fixtures/value_files.{find_misread_values}
 import matchers/exit_code.{exit_code}
 import matchers/exit_with_code.{exit_with_code}
 import matchers/output.{output}
@@ -707,9 +708,22 @@ pub fn tests() -> TestSuite {
       |> be_equal(create_config_package_walk("walk-output"))
       |> or_fail_with("Expected the excluded file to stay out")
     }),
+    it(
+      "reads the base branch and the ref of the rule package each from its own file",
+      fn() {
+        // Act
+        let problems = find_misread_values()
+
+        // Assert
+        problems
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected each value to be read from its own file")
+      },
+    ),
     it("passes its own code with the rules of its own standards", fn() {
       // Arrange: the run checks the package and the commits of the branch
-      // from its base, the branch that scripts/dream-standards-ref names, as
+      // from its base, the branch that scripts/base-branch names, as
       // make check and CI do. It names the branch, because CI checks out a
       // detached commit. The repo's own standards write no document: the
       // run of the Dream rule set writes AGENTS.md and the template.

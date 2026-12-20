@@ -96,7 +96,12 @@ This repository follows the Dream rule set: the rules of the package `dream_stan
 - `sh scripts/check-standards.sh` runs the whole rule set on this checkout, as the workflow Standards does. It gets `dream_standards` into `build/dream_standards` at the ref that `scripts/dream-standards-ref` names, and runs `scripts/check-dream-standards.sh` with `check`. This run alone writes the section of `AGENTS.md` and the checklist of `.github/pull_request_template.md`, so both hold every rule and every item. To repair the problems that have a safe fix, run `sh scripts/check-dream-standards.sh build/dream_standards fix`.
 - `make lint` runs only the short list of `dev/our_standards.gleam`. Each rule of the short list is set as in the Dream rule set: the script stops when one differs. It writes no document. It is for the runs that have no checkout of `dream_standards`: the pre-commit hook, the tests, and the build and test jobs of CI.
 
-Both runs use `check` with the base `origin/<ref>`, where `<ref>` is the line of `scripts/dream-standards-ref`. So they count the commits of the branch from that base, and not the older commits of the repository. On each pull request, the workflow Standards checks out `dream_standards` at the same ref, and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Commit the documents that the script writes.
+Two files name what the checks use, one value each:
+
+- `scripts/dream-standards-ref`: the ref of the rule package `dream_standards`, a branch now and a released version later.
+- `scripts/base-branch`: the branch of this repository that a check starts from, `release/0.1.0` now and `main` after the release.
+
+Both runs use `check` with the base `origin/<branch>`, where `<branch>` is the line of `scripts/base-branch`. So they count the commits of the branch from that base, and not the older commits of the repository. On each pull request, the workflow Standards checks out `dream_standards` at the same ref, and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Commit the documents that the script writes.
 
 Run `make hooks` one time in your checkout. The pre-commit hook runs the short list, and the pre-push hook runs `sh scripts/check-standards.sh` too, and stops the push when it finds a problem.
 

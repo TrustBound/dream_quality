@@ -114,7 +114,7 @@ jobs:
 
       - name: Run the tool on its own code
         if: steps.version_check.outputs.should_publish == 'true'
-        run: gleam run -m our_standards -- check --base="origin/$(tr -d '[:space:]' < scripts/dream-standards-ref)" --branch="$DREAM_QUALITY_BRANCH"
+        run: gleam run -m our_standards -- check --base="origin/$(tr -d '[:space:]' < scripts/base-branch)" --branch="$DREAM_QUALITY_BRANCH"
 
       - name: Check docs code blocks against tested snippets
         if: steps.version_check.outputs.should_publish == 'true'
