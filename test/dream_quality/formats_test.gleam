@@ -13,7 +13,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import snippets/doc/input_change.{is_input_widened}
 import snippets/doc/outside_place.{format_outside_place}
-import snippets/doc/rule_kinds.{list_message_kinds}
+import snippets/doc/rule_kinds.{format_message_kinds}
 
 pub fn tests() -> TestSuite {
   describe("the words of the tool for its values", [
@@ -142,7 +142,7 @@ pub fn tests() -> TestSuite {
         |> set_message_kinds([Commit, MergeCommit, PullRequest])
 
       // Act
-      let kinds = list_message_kinds(rule)
+      let kinds = format_message_kinds(rule)
 
       // Assert
       kinds
@@ -152,7 +152,7 @@ pub fn tests() -> TestSuite {
     }),
     it("lists no kind for a rule that reads modules", fn() {
       // Act
-      let kinds = list_message_kinds(no_echo())
+      let kinds = format_message_kinds(no_echo())
 
       // Assert
       kinds
