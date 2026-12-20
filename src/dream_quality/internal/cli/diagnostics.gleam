@@ -10,9 +10,9 @@ import dream_quality.{
   GoodExampleReported, InputNotAllowed, InvalidExceptionPath, InvalidLink,
   InvalidPattern, InvalidRuleName, InvalidTextPath, NestedBraces, NoMessageKinds,
   NoRuleToSet, PartGuidanceTwice, PartGuidanceWithoutParts, PlaceOutsideFile,
-  RepeatedException, SettingBelowMinimum, SettingValueUnknown, SourceUnparseable,
-  UnclosedBrace, UnknownName, UnknownPart, UnopenedBrace, format_input,
-  format_reported_place,
+  RepeatedException, SettingBelowMinimum, SettingDefaultBelowMinimum,
+  SettingValueUnknown, SourceUnparseable, UnclosedBrace, UnknownName,
+  UnknownPart, UnopenedBrace, format_input, format_reported_place,
 }
 import dream_quality/internal/cli/files.{create_read_diagnostic}
 import dream_quality/internal/files/discovery.{type DiscoveryError, format_error}
@@ -94,6 +94,15 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       rule
       <> ": "
       <> format_unknown_choice(UnknownChoice(setting:, value:, allowed:))
+    SettingDefaultBelowMinimum(rule:, setting:, default:, minimum:) ->
+      rule
+      <> ": the default of "
+      <> setting
+      <> " is "
+      <> to_string(default)
+      <> ", the least it can be is "
+      <> to_string(minimum)
+      <> ": give create_int_setting a default of at least the minimum"
     SettingBelowMinimum(rule:, setting:, value:, minimum:) ->
       rule
       <> ": "
@@ -156,7 +165,7 @@ fn get_rule_problem_message(problem: RuleProblem) -> String {
       <> path
       <> " names "
       <> rule
-      <> ", which is not a rule of the standards: correct the name, or remove the exception"
+      <> ", which is not a rule of the standards: add the rule with add_rule, or remove the exception"
     ExceptionNotAllowed(rule:, path:) ->
       rule
       <> " allows no exception, so add_exception for "

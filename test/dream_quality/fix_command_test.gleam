@@ -61,7 +61,7 @@ pub fn tests() -> TestSuite {
         ])
       let standards =
         ExceptedStandards(rules: [NoNeedlessQualification], root:, exceptions: [
-          #("Imports.NoNeedlessQualification", "src/shop.gleam"),
+          #(NoNeedlessQualification, "src/shop.gleam"),
         ])
 
       // Act
@@ -90,7 +90,7 @@ pub fn tests() -> TestSuite {
         ])
       let standards =
         ExceptedStandards(rules: [NoNeedlessQualification], root:, exceptions: [
-          #("Imports.NoNeedlessQualification", "src/shop.gleam"),
+          #(NoNeedlessQualification, "src/shop.gleam"),
         ])
       let _outcome =
         run_in_vm(arguments: ["fix", "--allow-uncommitted"], standards:)

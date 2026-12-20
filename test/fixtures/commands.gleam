@@ -262,7 +262,7 @@ pub type TestStandards {
   RecordedExceptedStandards(
     rules: List(TestRule),
     root: String,
-    exceptions: List(#(String, String)),
+    exceptions: List(#(TestRule, String)),
   )
   /// The rules at the root, with these paths and this exclude of the run.
   ScopedStandards(
@@ -272,11 +272,11 @@ pub type TestStandards {
     exclude: List(String),
   )
   /// These rules, with the root at `root`, and an exception of the
-  /// standards for each pair of a rule name and a path.
+  /// standards for each pair of a rule and a path.
   ExceptedStandards(
     rules: List(TestRule),
     root: String,
-    exceptions: List(#(String, String)),
+    exceptions: List(#(TestRule, String)),
   )
 }
 
@@ -836,11 +836,11 @@ fn drop_line_end(stdout: String) -> String {
 
 fn add_test_exception(
   standards: Standards,
-  exception: #(String, String),
+  exception: #(TestRule, String),
 ) -> Standards {
   add_exception(
     standards,
-    exception.0,
+    create_test_rule(exception.0),
     file: exception.1,
     reason: "a tool writes it",
   )

@@ -1,11 +1,18 @@
 import dream_quality.{
-  create_checked_comments, create_comments, get_comment_lines, is_removed_by_git,
+  create_checked_comments, create_kept_comments, create_removed_comments,
+  get_comment_lines, is_removed_by_git,
 }
 
 /// The comment lines of a message in a test of a rule, which Git removes.
 pub fn get_removed_comments() -> #(List(String), Bool) {
-  let comments =
-    create_comments(["# Please enter the commit message."], removed: True)
+  let comments = create_removed_comments(["# Please enter the commit message."])
+  #(get_comment_lines(comments), is_removed_by_git(comments))
+}
+
+/// Comment lines that Git can keep, such as the lines of a message that
+/// git commit --cleanup=verbatim writes.
+pub fn get_kept_comments() -> #(List(String), Bool) {
+  let comments = create_kept_comments(["# Please enter the commit message."])
   #(get_comment_lines(comments), is_removed_by_git(comments))
 }
 

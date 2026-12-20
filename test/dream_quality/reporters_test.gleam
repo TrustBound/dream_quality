@@ -709,7 +709,7 @@ pub fn tests() -> TestSuite {
             ExceptedStandards(
               rules: [NoNestedCase(max_depth: 1), NoErrorDiscard],
               root:,
-              exceptions: [#("Lint.NoNestedCase", "src/gone.gleam")],
+              exceptions: [#(NoNestedCase(max_depth: 1), "src/gone.gleam")],
             )
 
           // Act
@@ -735,7 +735,7 @@ pub fn tests() -> TestSuite {
           ExceptedStandards(
             rules: [NoNestedCase(max_depth: 1), NoErrorDiscard],
             root:,
-            exceptions: [#("Lint.NoNestedCase", "src/gone.gleam")],
+            exceptions: [#(NoNestedCase(max_depth: 1), "src/gone.gleam")],
           )
 
         // Act

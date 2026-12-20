@@ -5,12 +5,14 @@ import dream_quality/standards.{
 }
 
 /// Standards with an exception for a file that a tool writes again from a
-/// grammar, so a comment in it does not stay.
+/// grammar, so a comment in it does not stay. The rule is made one time,
+/// and the same value is added and excepted.
 pub fn get_generated_standards() -> Standards {
+  let nested_case = no_nested_case(max_depth: 1)
   create_standards()
-  |> add_rule(no_nested_case(max_depth: 1))
+  |> add_rule(nested_case)
   |> add_exception(
-    "Lint.NoNestedCase",
+    nested_case,
     file: "src/shop/generated/parser.gleam",
     reason: "a tool writes this file from the grammar",
   )

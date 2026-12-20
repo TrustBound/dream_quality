@@ -590,7 +590,7 @@ pub fn tests() -> TestSuite {
           ExceptedStandards(
             rules: [NoNestedCase(max_depth: 1)],
             root:,
-            exceptions: [#("Lint.NoNestedCase", "src/clean.gleam")],
+            exceptions: [#(NoNestedCase(max_depth: 1), "src/clean.gleam")],
           )
         let saved =
           run_in_vm(arguments: ["--exceptions", "--reporter=sarif"], standards:)
@@ -674,7 +674,7 @@ pub fn tests() -> TestSuite {
             ExceptedStandards(
               rules: [NoNestedCase(max_depth: 1), WarnLineRule(line: 1)],
               root:,
-              exceptions: [#("Test.Line", "src/a b'c/é.gleam")],
+              exceptions: [#(WarnLineRule(line: 1), "src/a b'c/é.gleam")],
             )
 
           // Act

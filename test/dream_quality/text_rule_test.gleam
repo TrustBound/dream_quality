@@ -933,13 +933,14 @@ pub fn tests() -> TestSuite {
           create_package_with("missing-excepted", [
             #("src/a.gleam", "pub fn a() { 1 }\n"),
           ])
+        let missing = missing_file_rule(["LICENSE"])
 
         // Act
         let text =
-          create_standards_with([missing_file_rule(["LICENSE"])])
+          create_standards_with([missing])
           |> set_root(root)
           |> add_exception(
-            "Test.Missing",
+            missing,
             file: "LICENSE",
             reason: "the package is private",
           )

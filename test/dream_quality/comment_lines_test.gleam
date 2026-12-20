@@ -6,10 +6,11 @@
 
 import dream_quality.{
   type Comments, Commit, EmptyLineBelowTitle, Message, SourceMessage,
-  create_checked_comments, create_comments, no_comments, run_rules_on_messages,
+  create_checked_comments, create_kept_comments, create_removed_comments,
+  get_comment_lines, is_removed_by_git, no_comments, run_rules_on_messages,
 }
 import dream_quality/rules/git.{commit_sections, create_template}
-import dream_test/matchers.{be_equal, or_fail_with, should}
+import dream_test/matchers.{be_equal, be_false, be_true, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{GitRulesStandards, run_in_vm_with}
@@ -190,10 +191,66 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("Expected no report, as Git picks another sign")
       }),
     ]),
+    group("the makers of comments", [
+      it("says that Git removes the lines of removed comments", fn() {
+        // Act
+        let removed = is_removed_by_git(create_removed_comments(["# On main"]))
+
+        // Assert
+        removed
+        |> should
+        |> be_true
+        |> or_fail_with("Expected Git to remove the lines")
+      }),
+      it("says that Git can keep the lines of kept comments", fn() {
+        // Act
+        let removed = is_removed_by_git(create_kept_comments(["# On main"]))
+
+        // Assert
+        removed
+        |> should
+        |> be_false
+        |> or_fail_with("Expected Git to keep the lines")
+      }),
+      it("keeps each line of kept comments, in order, with repeats", fn() {
+        // Act
+        let lines =
+          get_comment_lines(create_kept_comments(["# b", "# a", "# b"]))
+
+        // Assert
+        lines
+        |> should
+        |> be_equal(["# b", "# a", "# b"])
+        |> or_fail_with("Expected the lines as they were given")
+      }),
+      it("makes removed comments with no line", fn() {
+        // Act
+        let lines = get_comment_lines(create_removed_comments([]))
+
+        // Assert
+        lines
+        |> should
+        |> be_equal([])
+        |> or_fail_with("Expected no line")
+      }),
+      it(
+        "says that Git removes the lines of removed comments with no line",
+        fn() {
+          // Act
+          let removed = is_removed_by_git(create_removed_comments([]))
+
+          // Assert
+          removed
+          |> should
+          |> be_true
+          |> or_fail_with("Expected the fact to hold with no line")
+        },
+      ),
+    ]),
     group("the rule Git.CommitSections", [
       it("reports a heading that Git removes as a comment", fn() {
         // Arrange
-        let comments = create_comments(["## Why", "## What"], removed: True)
+        let comments = create_removed_comments(["## Why", "## What"])
 
         // Act
         let problems = check_sections("- It was wrong.", comments)
@@ -206,7 +263,7 @@ pub fn tests() -> TestSuite {
       }),
       it("says nothing of a heading that Git can keep", fn() {
         // Arrange
-        let comments = create_comments(["## Why", "## What"], removed: False)
+        let comments = create_kept_comments(["## Why", "## What"])
 
         // Act
         let problems = check_sections("- It was wrong.", comments)
@@ -296,7 +353,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reports a heading typed two times one time", fn() {
         // Arrange
-        let comments = create_comments(["## Why", "## Why"], removed: True)
+        let comments = create_removed_comments(["## Why", "## Why"])
 
         // Act
         let problems = check_sections("## What\n- The sum.", comments)
@@ -309,7 +366,7 @@ pub fn tests() -> TestSuite {
       }),
       it("names the heading of a comment line with spaces at its end", fn() {
         // Arrange
-        let comments = create_comments(["## Why  \t"], removed: True)
+        let comments = create_removed_comments(["## Why  \t"])
 
         // Act
         let problems = check_sections("## What\n- The sum.", comments)
