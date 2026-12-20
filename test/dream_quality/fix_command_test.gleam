@@ -27,7 +27,8 @@ import fixtures/projects.{
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}
 import simplifile.{
-  append, create_directory_all, read, set_permissions_octal, write,
+  append, create_directory_all, create_symlink, read, set_permissions_octal,
+  write,
 }
 
 pub fn tests() -> TestSuite {
@@ -2473,6 +2474,153 @@ money = { path = \"../money\" }
         <> ": Permission denied",
       )
       |> or_fail_with("Expected the closed file in a folder to stop the copy")
+    }),
+    it("names a closed file directly in a folder of the package", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "closed-depth-one", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("priv/notes.bin", "closed"),
+        ])
+      let closed = root <> "/priv/notes.bin"
+      let assert Ok(Nil) = set_permissions_octal(closed, 0o000)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+      let assert Ok(Nil) = set_permissions_octal(closed, 0o755)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not copy "
+        <> get_current_directory()
+        <> "/"
+        <> closed
+        <> ": Permission denied",
+      )
+      |> or_fail_with("Expected the closed file at depth 1 to stop the copy")
+    }),
+    it("names a closed file three folders down", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "closed-depth-three", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("priv/a/b/c/notes.bin", "closed"),
+        ])
+      let closed = root <> "/priv/a/b/c/notes.bin"
+      let assert Ok(Nil) = set_permissions_octal(closed, 0o000)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+      let assert Ok(Nil) = set_permissions_octal(closed, 0o755)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not copy "
+        <> get_current_directory()
+        <> "/"
+        <> closed
+        <> ": Permission denied",
+      )
+      |> or_fail_with("Expected the closed file at depth 3 to stop the copy")
+    }),
+    it("names a closed folder inside a folder of the package", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "closed-inner-folder", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("priv/open/locked/notes.bin", "closed"),
+        ])
+      let closed = root <> "/priv/open/locked"
+      let assert Ok(Nil) = set_permissions_octal(closed, 0o000)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+      let assert Ok(Nil) = set_permissions_octal(closed, 0o755)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not copy "
+        <> get_current_directory()
+        <> "/"
+        <> closed
+        <> ": Permission denied",
+      )
+      |> or_fail_with("Expected the closed folder to stop the copy")
+    }),
+    it("names a broken link inside a folder of the package", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "broken-link", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("priv/notes.txt", "kept"),
+        ])
+      let link = root <> "/priv/gone.txt"
+      let assert Ok(Nil) = create_symlink(to: "no-such-file.txt", from: link)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not copy "
+        <> get_current_directory()
+        <> "/"
+        <> link
+        <> ": No such file or directory",
+      )
+      |> or_fail_with("Expected the broken link to stop the copy")
+    }),
+    it("fixes a package with an empty folder", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "empty-folder", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let assert Ok(Nil) = create_directory_all(root <> "/priv/empty")
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+
+      // Assert
+      outcome.output
+      |> should
+      |> contain_string("Fixed 1 problem in 1 file:")
+      |> or_fail_with(
+        "Expected the empty folder to copy, and the fix to be made",
+      )
     }),
     it("refuses a target that is not a text", fn() {
       // Arrange
