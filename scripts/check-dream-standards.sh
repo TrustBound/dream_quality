@@ -4,7 +4,7 @@
 # folder:
 #
 #   sh scripts/check-dream-standards.sh ../dream_standards
-#   sh scripts/check-dream-standards.sh ../dream_standards check --base=origin/main
+#   sh scripts/check-dream-standards.sh ../dream_standards check --base=release/0.1.0
 #   sh scripts/check-dream-standards.sh ../dream_standards fix
 #
 # The first argument is the path of a dream_standards checkout. The script
