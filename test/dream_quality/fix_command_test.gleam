@@ -2383,6 +2383,97 @@ money = { path = \"../money\" }
         "Expected the closed file to stop the copy with its cause",
       )
     }),
+    it("names the cause when it cannot make the folder of the copy", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "closed-temporary", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let temporary = get_current_directory() <> "/" <> root <> "/build/tmp"
+      let assert Ok(Nil) = create_directory_all(temporary)
+      let assert Ok(Nil) = set_permissions_octal(temporary, 0o555)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm_with(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+          environment: [#("TMPDIR", temporary)],
+        )
+      let assert Ok(Nil) = set_permissions_octal(temporary, 0o755)
+
+      // Assert
+      mask_copy_folder(outcome.output)
+      |> should
+      |> be_equal("fix wrote nothing: could not copy <copy>: Permission denied")
+      |> or_fail_with("Expected the closed folder for copies to stop the fix")
+    }),
+    it("names the cause when it cannot copy the downloaded packages", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "closed-download", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+        ])
+      let packages = root <> "/build/packages"
+      let assert Ok(Nil) = create_directory_all(packages)
+      save_file(packages <> "/packages.toml", "[packages]\n")
+      let assert Ok(Nil) =
+        set_permissions_octal(packages <> "/packages.toml", 0o000)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+      let assert Ok(Nil) =
+        set_permissions_octal(packages <> "/packages.toml", 0o644)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not copy "
+        <> get_current_directory()
+        <> "/"
+        <> packages
+        <> "/packages.toml: Permission denied",
+      )
+      |> or_fail_with("Expected the closed download to stop the copy")
+    }),
+    it("names the cause when it cannot copy a file in a folder", fn() {
+      // Arrange
+      let root =
+        create_fix_package(name: "closed-nested-file", files: [
+          #("src/shop.gleam", "pub fn get_total() -> Int {\n  1\n}\n"),
+          #("priv/data/notes.bin", "closed"),
+        ])
+      let notes = root <> "/priv/data/notes.bin"
+      let assert Ok(Nil) = set_permissions_octal(notes, 0o000)
+      let standards = RootedStandards(rules: [UnsafeOneToTwo], root:)
+
+      // Act
+      let outcome =
+        run_in_vm(
+          arguments: ["fix", "--unsafe", "--allow-uncommitted"],
+          standards:,
+        )
+      let assert Ok(Nil) = set_permissions_octal(notes, 0o644)
+
+      // Assert
+      outcome.output
+      |> should
+      |> be_equal(
+        "fix wrote nothing: could not copy "
+        <> get_current_directory()
+        <> "/"
+        <> notes
+        <> ": Permission denied",
+      )
+      |> or_fail_with("Expected the closed file in a folder to stop the copy")
+    }),
     it("refuses a target that is not a text", fn() {
       // Arrange
       let root =
