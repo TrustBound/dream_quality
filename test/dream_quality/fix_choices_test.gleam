@@ -408,7 +408,7 @@ pub fn tests() -> TestSuite {
         )
         let standards =
           RecordedExceptedStandards(rules: [UnsafeOneToTwo], root:, exceptions: [
-            #("Fix.UnsafeOneToTwo", "src/shop/tax.gleam"),
+            #(UnsafeOneToTwo, "src/shop/tax.gleam"),
           ])
 
         // Act

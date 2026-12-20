@@ -9,8 +9,9 @@
 
 import dream_quality.{
   AllFiles, DuplicateRule, EachFile, InputNotAllowed, InvalidRuleName,
-  NoRuleToSet, SettingBelowMinimum, get_name, set_allowed_inputs, set_exclude,
-  set_include, set_input, set_int, set_name, set_severity, validate_rules,
+  NoRuleToSet, SettingBelowMinimum, SettingDefaultBelowMinimum, get_name,
+  set_allowed_inputs, set_exclude, set_include, set_input, set_int, set_name,
+  set_severity, validate_rules,
 }
 import dream_quality/reporter.{create_sarif_reporter}
 import dream_quality/rules/code.{few_parameters, no_nested_case}
@@ -31,7 +32,9 @@ import fixtures/expected.{nested_source}
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/projects.{create_package_with}
 import fixtures/rule_sets.{create_standards_with, get_core_rules}
-import fixtures/rules.{limit_rule, limit_setting, size_setting}
+import fixtures/rules.{
+  limit_rule, limit_setting, low_default_setting, size_setting,
+}
 import fixtures/snapshots.{create_kit_sample}
 import gleam/list.{append, map}
 import matchers/exit_code.{exit_code}
@@ -550,6 +553,153 @@ pub fn tests() -> TestSuite {
         |> output()
         |> be_equal("Lint.NoNestedCase does not allow the input all files")
         |> or_fail_with("Expected the input of all files to be named")
+      }),
+      it(
+        "refuses a default below the minimum of a setting that a rule sets",
+        fn() {
+          // Arrange
+          let rules = [limit_rule() |> set_int(low_default_setting(), 5)]
+
+          // Act
+          let problems = validate_rules(rules)
+
+          // Assert
+          problems
+          |> should
+          |> be_equal(
+            Error([
+              SettingDefaultBelowMinimum(
+                rule: "Test.Limit",
+                setting: "floor",
+                default: 0,
+                minimum: 1,
+              ),
+            ]),
+          )
+          |> or_fail_with("Expected the default below the minimum")
+        },
+      ),
+      it("does not see a setting that the rule never sets", fn() {
+        // Arrange
+        let rules = [limit_rule()]
+
+        // Act
+        let problems = validate_rules(rules)
+
+        // Assert
+        problems
+        |> should
+        |> be_ok
+        |> or_fail_with("Expected a setting that is never set to be unseen")
+      }),
+      it("passes a default that is the minimum", fn() {
+        // Arrange
+        let rules = [limit_rule() |> set_int(size_setting(), 1)]
+
+        // Act
+        let problems = validate_rules(rules)
+
+        // Assert
+        problems
+        |> should
+        |> be_ok
+        |> or_fail_with("Expected a default equal to the minimum to pass")
+      }),
+      it(
+        "lists the default before a value that is also below the minimum",
+        fn() {
+          // Arrange
+          let rules = [limit_rule() |> set_int(low_default_setting(), -4)]
+
+          // Act
+          let problems = validate_rules(rules)
+
+          // Assert
+          problems
+          |> should
+          |> be_equal(
+            Error([
+              SettingDefaultBelowMinimum(
+                rule: "Test.Limit",
+                setting: "floor",
+                default: 0,
+                minimum: 1,
+              ),
+              SettingBelowMinimum(
+                rule: "Test.Limit",
+                setting: "floor",
+                value: -4,
+                minimum: 1,
+              ),
+            ]),
+          )
+          |> or_fail_with("Expected both problems, the default first")
+        },
+      ),
+      it("refuses the default in the standards too", fn() {
+        // Arrange
+        let run =
+          create_standards_with([
+            limit_rule() |> set_int(low_default_setting(), 5),
+          ])
+
+        // Act
+        let checked = validate_standards(run)
+
+        // Assert
+        checked
+        |> should
+        |> be_equal(
+          Error([
+            SettingDefaultBelowMinimum(
+              rule: "Test.Limit",
+              setting: "floor",
+              default: 0,
+              minimum: 1,
+            ),
+          ]),
+        )
+        |> or_fail_with("Expected validate_standards to refuse the default")
+      }),
+      it("names the default below the minimum on the command line", fn() {
+        // Arrange
+        let rules = [limit_rule() |> set_int(low_default_setting(), 5)]
+
+        // Act
+        let result =
+          create_standards_with(rules)
+          |> set_root("build/no-such-folder")
+          |> should
+          |> run_terminal()
+
+        // Assert
+        result
+        |> output()
+        |> be_equal(
+          "Test.Limit: the default of floor is 0, the least it can be is 1: give create_int_setting a default of at least the minimum",
+        )
+        |> or_fail_with("Expected the message of the default")
+      }),
+      it("stops the run with exit code 2 for a default below the minimum", fn() {
+        // Arrange
+        let root =
+          create_package_with("exit-code-2-for-a-default-below-the-minimum", [
+            #("src/shop.gleam", "pub fn get_one() -> Int {\n  1\n}\n"),
+          ])
+        let rules = [limit_rule() |> set_int(low_default_setting(), 5)]
+
+        // Act
+        let result =
+          create_standards_with(rules)
+          |> set_root(root)
+          |> should
+          |> run_terminal()
+
+        // Assert
+        result
+        |> exit_code()
+        |> be_equal(2)
+        |> or_fail_with("Expected exit code 2")
       }),
       it("checks the rules even when the rule with the problem is off", fn() {
         // Arrange

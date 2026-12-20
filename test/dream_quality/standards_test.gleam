@@ -4,7 +4,7 @@
 import dream_quality.{
   DuplicateRule, ExceptionForUnknownRule, ExceptionNotAllowed,
   ExceptionWithoutReason, InvalidExceptionPath, NoRuleToSet, RepeatedException,
-  get_name, set_exceptions_allowed, set_severity,
+  get_name, set_exceptions_allowed, set_name, set_severity,
 }
 import dream_quality/command.{run_standards}
 import dream_quality/result.{
@@ -278,7 +278,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
@@ -292,18 +292,68 @@ pub fn tests() -> TestSuite {
         |> be_ok
         |> or_fail_with("Expected the exception to pass")
       }),
+      it(
+        "refuses an exception for a rule value that add_rule never added",
+        fn() {
+          // Arrange
+          let standards =
+            create_standards()
+            |> add_rule(no_nested_case(max_depth: 1))
+            |> add_exception(
+              no_error_discard(),
+              file: "src/shop/parser.gleam",
+              reason: "a tool writes it",
+            )
+
+          // Act
+          let checked = validate_standards(standards)
+
+          // Assert
+          checked
+          |> should
+          |> be_equal(
+            Error([
+              ExceptionForUnknownRule(
+                rule: "Lint.NoErrorDiscard",
+                path: "src/shop/parser.gleam",
+              ),
+            ]),
+          )
+          |> or_fail_with("Expected the rule that the standards do not have")
+        },
+      ),
+      it("excepts the rule of the same name, also with other settings", fn() {
+        // Arrange
+        let standards =
+          create_standards()
+          |> add_rule(no_nested_case(max_depth: 1))
+          |> add_exception(
+            no_nested_case(max_depth: 3),
+            file: "src/shop/parser.gleam",
+            reason: "a tool writes it",
+          )
+
+        // Act
+        let checked = validate_standards(standards)
+
+        // Assert
+        checked
+        |> should
+        |> be_ok
+        |> or_fail_with("Expected the exception to name the rule by its name")
+      }),
       it("pass the check with exceptions for one rule in two files", fn() {
         // Arrange
         let standards =
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/lexer.gleam",
             reason: "a tool writes it",
           )
@@ -323,7 +373,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoErrorDiscard",
+            no_error_discard(),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
@@ -350,7 +400,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "  ",
           )
@@ -379,7 +429,7 @@ pub fn tests() -> TestSuite {
             create_standards()
             |> add_rule(no_nested_case(max_depth: 1))
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "/src/shop/parser.gleam",
               reason: "a tool writes it",
             )
@@ -407,7 +457,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/../parser.gleam",
             reason: "a tool writes it",
           )
@@ -434,7 +484,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "",
             reason: "a tool writes it",
           )
@@ -458,7 +508,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src//parser.gleam",
             reason: "a tool writes it",
           )
@@ -485,7 +535,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "./src/parser.gleam",
             reason: "a tool writes it",
           )
@@ -514,12 +564,12 @@ pub fn tests() -> TestSuite {
             create_standards()
             |> add_rule(no_nested_case(max_depth: 1))
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "src/shop/parser.gleam",
               reason: "a tool writes it",
             )
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "src/shop/parser.gleam",
               reason: "again",
             )
@@ -550,7 +600,7 @@ pub fn tests() -> TestSuite {
             no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
           )
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
@@ -577,7 +627,7 @@ pub fn tests() -> TestSuite {
           create_standards()
           |> add_rule(no_nested_case(max_depth: 1))
           |> add_exception(
-            "Lint.NoErrorDiscard",
+            no_error_discard(),
             file: "/parser.gleam",
             reason: " ",
           )
@@ -615,7 +665,7 @@ pub fn tests() -> TestSuite {
             |> add_rule(no_nested_case(max_depth: 1))
             |> set_rule(few_parameters(max_unlabelled: 2))
             |> add_exception(
-              "Lint.NoErrorDiscard",
+              no_error_discard(),
               file: "src/a.gleam",
               reason: "x",
             )
@@ -645,7 +695,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
@@ -673,7 +723,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
@@ -696,7 +746,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoErrorDiscard",
+            no_error_discard(),
             file: "src/shop/grade.gleam",
             reason: "a tool writes it",
           )
@@ -725,7 +775,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/gone.gleam",
             reason: "a tool writes it",
           )
@@ -758,12 +808,12 @@ pub fn tests() -> TestSuite {
           let standards =
             create_excepted_standards(root)
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "src/shop/gone.gleam",
               reason: "a tool writes it",
             )
             |> add_exception(
-              "Lint.NoErrorDiscard",
+              no_error_discard(),
               file: "src/shop/gone.gleam",
               reason: "a tool writes it",
             )
@@ -800,7 +850,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/Grade.gleam",
             reason: "a tool writes it",
           )
@@ -830,7 +880,7 @@ pub fn tests() -> TestSuite {
           create_excepted_standards(root)
           |> set_paths(["src/shop/grade.gleam"])
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/gone.gleam",
             reason: "a tool writes it",
           )
@@ -856,7 +906,7 @@ pub fn tests() -> TestSuite {
           create_excepted_standards(root)
           |> set_rule(no_nested_case(max_depth: 1) |> set_severity(Off))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/gone.gleam",
             reason: "a tool writes it",
           )
@@ -882,7 +932,7 @@ pub fn tests() -> TestSuite {
           create_excepted_standards(root)
           |> set_rule(unused() |> set_severity(Off))
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/gone.gleam",
             reason: "a tool writes it",
           )
@@ -910,7 +960,7 @@ pub fn tests() -> TestSuite {
             create_excepted_standards(root)
             |> add_rule(necessary_files(["LICENSE"]))
             |> add_exception(
-              "Files.NecessaryFiles",
+              necessary_files(["LICENSE"]),
               file: "LICENSE",
               reason: "a tool writes it",
             )
@@ -941,7 +991,7 @@ pub fn tests() -> TestSuite {
             |> dream_quality.set_exclude(["src/shop/grade.gleam"]),
           )
           |> add_exception(
-            "Lint.NoErrorDiscard",
+            no_error_discard(),
             file: "src/shop/grade.gleam",
             reason: "a tool writes it",
           )
@@ -968,7 +1018,7 @@ pub fn tests() -> TestSuite {
           let standards =
             create_excepted_standards(root)
             |> add_exception(
-              "Lint.NoSuchRule",
+              no_error_discard() |> set_name("Lint.NoSuchRule"),
               file: "src/shop/parser.gleam",
               reason: "a tool writes it",
             )
@@ -982,7 +1032,7 @@ pub fn tests() -> TestSuite {
           |> map(get_diagnostic_message)
           |> should
           |> be_equal([
-            "add_exception for src/shop/parser.gleam names Lint.NoSuchRule, which is not a rule of the standards: correct the name, or remove the exception",
+            "add_exception for src/shop/parser.gleam names Lint.NoSuchRule, which is not a rule of the standards: add the rule with add_rule, or remove the exception",
           ])
           |> or_fail_with("Expected the diagnostic of the unknown rule")
         },
@@ -999,7 +1049,7 @@ pub fn tests() -> TestSuite {
             no_nested_case(max_depth: 1) |> set_exceptions_allowed(False),
           )
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
@@ -1026,7 +1076,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "",
           )
@@ -1053,7 +1103,7 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "../parser.gleam",
             reason: "a tool writes it",
           )
@@ -1080,12 +1130,12 @@ pub fn tests() -> TestSuite {
         let standards =
           create_excepted_standards(root)
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "a tool writes it",
           )
           |> add_exception(
-            "Lint.NoNestedCase",
+            no_nested_case(max_depth: 1),
             file: "src/shop/parser.gleam",
             reason: "again",
           )
@@ -1114,7 +1164,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(create_word_rule())
           |> set_root(root)
           |> add_exception(
-            "Test.Word",
+            create_word_rule(),
             file: "notes.txt",
             reason: "the notes are a list of work",
           )
@@ -1140,7 +1190,7 @@ pub fn tests() -> TestSuite {
           |> add_rule(create_word_rule())
           |> set_root(root)
           |> add_exception(
-            "Test.Word",
+            create_word_rule(),
             file: "notes.txt",
             reason: "the notes are a list of work",
           )
@@ -1167,7 +1217,7 @@ pub fn tests() -> TestSuite {
           let standards =
             create_excepted_standards(root)
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "src/broken.gleam",
               reason: "a tool writes it",
             )
@@ -1195,7 +1245,7 @@ pub fn tests() -> TestSuite {
           let standards =
             create_excepted_standards(root)
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "src/shop/grade.gleam",
               reason: "a tool writes it",
             )
@@ -1229,7 +1279,7 @@ pub fn tests() -> TestSuite {
             |> add_rule(unimported_module_rule())
             |> set_paths(["src/shop/grade.gleam"])
             |> add_exception(
-              "Lint.NoNestedCase",
+              no_nested_case(max_depth: 1),
               file: "src/shop/parser.gleam",
               reason: "a tool writes it",
             )
