@@ -20,6 +20,9 @@ pub type Answer {
   TableFails
   /// The table has lines with no parent or no program.
   JunkTable
+  /// Git is eleven steps above the tool, past the steps that the check
+  /// walks, with a shell at each step below it.
+  GitPastSteps
 }
 
 /// Saves the stand-in in `folder`, and gives the variables of the BEAM:
@@ -46,6 +49,7 @@ fn format_answer(answer: Answer) -> String {
     GitArgumentsFail -> "git-args-fail"
     TableFails -> "fail"
     JunkTable -> "junk"
+    GitPastSteps -> "git-far"
   }
 }
 
@@ -72,6 +76,15 @@ case \"$*\" in
         echo 'one'
         echo \"$helper 900 \"
         echo \"$beam 900 \"
+        ;;
+      git-far)
+        echo \"$helper 900 erl_child_setup\"
+        echo \"$beam 900 /opt/erlang/bin/beam.smp\"
+        for step in 0 1 2 3 4 5 6 7 8; do
+          echo \"90$step 90$((step + 1)) /bin/sh\"
+        done
+        echo '909 910 /bin/sh'
+        echo '910 1 /usr/bin/git'
         ;;
       *)
         echo \"$helper 900 erl_child_setup\"
