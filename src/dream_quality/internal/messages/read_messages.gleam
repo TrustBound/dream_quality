@@ -233,7 +233,7 @@ fn load_message_kinds(
         ..create_messages_read([
           load_pull_request_kind(kinds, file: flags.pull_request),
         ]),
-        notes: create_no_git_notes(kinds, reason),
+        notes: map(create_no_git_reasons(kinds, reason), GitNotRead),
       )
     Error(reason), True ->
       MessagesRead(
@@ -247,17 +247,7 @@ fn load_message_kinds(
   }
 }
 
-/// The line about a missing repository, only when a kind needs Git.
-fn create_no_git_notes(
-  kinds: List(MessageKind),
-  error: MessageReadError,
-) -> List(MessageNote) {
-  case any(kinds, is_git_kind) {
-    True -> [GitNotRead(error)]
-    False -> []
-  }
-}
-
+/// The error of a missing repository, only when a kind needs Git.
 fn create_no_git_reasons(
   kinds: List(MessageKind),
   error: MessageReadError,
