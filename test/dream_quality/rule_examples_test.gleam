@@ -747,7 +747,10 @@ pub fn tests() -> TestSuite {
       let report =
         get_example_report(
           "internal_folders",
-          files: [#("src/shop/internal/codec.gleam", "internal_folders.gleam")],
+          files: [
+            #("gleam.toml", "shop_name.toml"),
+            #("src/shop/internal/codec.gleam", "internal_folders.gleam"),
+          ],
           rule:,
         )
 

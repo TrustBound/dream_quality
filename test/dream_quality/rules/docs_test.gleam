@@ -6,7 +6,9 @@ import dream_quality/rules/docs.{
   constant_doc, constructor_doc, function_doc, function_example, module_doc,
   type_doc,
 }
-import dream_quality/sample.{create_expected_problem, run_rule}
+import dream_quality/sample.{
+  add_file, create_expected_problem, create_sample, run_rule, set_path,
+}
 import dream_test/matchers.{or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
@@ -17,12 +19,76 @@ pub fn tests() -> TestSuite {
   describe("dream_quality/rules/docs", [
     // The rule Docs.ConstantDoc: each public constant in `src` has a doc comment.
     group("Docs.ConstantDoc", [
+      it(
+        "says that it cannot place a module beside a pattern that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub const limit = 1\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, constant_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub const limit = 1\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub const limit = 1\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, constant_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub const limit",
+            message: "the public constant limit has no doc comment: add one that says what it is",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a public constant with no doc comment", fn() {
         // Arrange
         let sample =
           create_kit_sample_with(name: "shop", kind: Source, lines: [
             "pub const tax_rate = 20",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constant_doc())
@@ -45,6 +111,7 @@ pub fn tests() -> TestSuite {
             "/// The tax in percent.",
             "pub const tax_rate = 20",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constant_doc())
@@ -61,6 +128,7 @@ pub fn tests() -> TestSuite {
           create_kit_sample_with(name: "shop", kind: Source, lines: [
             "const tax_rate = 20",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constant_doc())
@@ -78,6 +146,7 @@ pub fn tests() -> TestSuite {
             "@internal",
             "pub const limit = 10",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constant_doc())
@@ -101,6 +170,7 @@ pub fn tests() -> TestSuite {
               "@target(javascript)",
               "pub const limit = 20",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, constant_doc())
@@ -124,6 +194,7 @@ pub fn tests() -> TestSuite {
               "@target(javascript)",
               "pub const limit = 20",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, constant_doc())
@@ -143,6 +214,69 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.ConstructorDoc: each constructor of a public type in `src` has a doc comment.
     group("Docs.ConstructorDoc", [
+      it(
+        "says that it cannot place a module beside a pattern that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "/// A cart.\npub type Cart {\n  Cart\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, constructor_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "/// A cart.\npub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "/// A cart.\npub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, constructor_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub type Cart",
+            message: "the constructor Cart has no doc comment: add one that says when it is used",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports each constructor with no doc comment", fn() {
         // Arrange
         let sample =
@@ -155,6 +289,7 @@ pub fn tests() -> TestSuite {
             "  Sent",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -186,6 +321,7 @@ pub fn tests() -> TestSuite {
             "  )",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -213,6 +349,7 @@ pub fn tests() -> TestSuite {
             "  Cart(items: List(Item), state: Option(State))",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -232,6 +369,7 @@ pub fn tests() -> TestSuite {
             "  Cart(total: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -251,6 +389,7 @@ pub fn tests() -> TestSuite {
             "/// A handle of the system.",
             "pub type Handle",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -271,6 +410,7 @@ pub fn tests() -> TestSuite {
             "  Cache(size: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, constructor_doc())
@@ -284,6 +424,326 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.FunctionDoc: each public function in `src` has a doc comment.
     group("Docs.FunctionDoc", [
+      it("says that it cannot place a module beside a pattern with ?", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/cart.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/car?\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "internal_modules",
+            message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/car?\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+          )
+          |> set_path("gleam.toml"),
+        ])
+        |> or_fail_with("Expected one finding on the pattern")
+      }),
+      it("says that it cannot place a module beside a pattern with [", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/cart.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "internal_modules",
+            message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+          )
+          |> set_path("gleam.toml"),
+        ])
+        |> or_fail_with("Expected one finding on the pattern")
+      }),
+      it("says that it cannot place a module beside a pattern with {", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/cart.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/{a,b}\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "internal_modules",
+            message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/{a,b}\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+          )
+          |> set_path("gleam.toml"),
+        ])
+        |> or_fail_with("Expected one finding on the pattern")
+      }),
+      it(
+        "says that it cannot place a module beside a pattern with a backslash",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/a\\\\*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, function_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/a\\*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
+      it("says that it cannot place a module beside a pattern with !", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/cart.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/!a\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "internal_modules",
+            message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/!a\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+          )
+          |> set_path("gleam.toml"),
+        ])
+        |> or_fail_with("Expected one finding on the pattern")
+      }),
+      it(
+        "says that it cannot place a module that a ** pattern matches only loosely",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/web/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/**cart\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, function_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/web/cart is hidden, because it does not read the pattern \"shop/**cart\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the loose pattern")
+        },
+      ),
+      it(
+        "keeps the answer of a readable pattern beside one that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/private/price.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "src/shop/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/private/*\", \"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, function_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with(
+            "Expected the hidden module to stay out, and one finding for the other",
+          )
+        },
+      ),
+      it("gives one finding for all the modules that it cannot place", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/cart.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/order.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\", \"shop/{c,d}\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "internal_modules",
+            message: "the rule cannot tell whether shop/cart, shop/order are hidden, because it does not read the patterns \"shop/[ab]*\", \"shop/{c,d}\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+          )
+          |> set_path("gleam.toml"),
+        ])
+        |> or_fail_with(
+          "Expected one finding with both modules and both patterns",
+        )
+      }),
+      it("says that it cannot place a module when gleam.toml is missing", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/cart.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "the rule cannot tell whether shop/cart is hidden, because gleam.toml is missing: add the gleam.toml of the package",
+          )
+          |> set_path("src/shop/cart.gleam"),
+        ])
+        |> or_fail_with("Expected one finding on the module")
+      }),
+      it(
+        "says that it cannot place a module when gleam.toml does not parse",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(path: "gleam.toml", source: "name = \n")
+
+          // Act
+          let problems = run_rule(sample, function_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "name",
+              message: "the rule cannot read gleam.toml, so it cannot tell whether shop/cart is hidden: give the package a name, and write internal_modules as a list of texts",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on gleam.toml")
+        },
+      ),
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "the public function get_one has no doc comment: add one that says what it does and what it returns",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a public function with no doc comment", fn() {
         // Arrange
         let sample =
@@ -297,6 +757,7 @@ pub fn tests() -> TestSuite {
             "  2",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -324,6 +785,7 @@ pub fn tests() -> TestSuite {
             "  2",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -350,6 +812,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -375,6 +838,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -393,6 +857,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -411,6 +876,7 @@ pub fn tests() -> TestSuite {
             kind: Source,
             lines: ["pub fn get_one() -> Int {", "  1", "}"],
           )
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -433,6 +899,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -461,6 +928,7 @@ pub fn tests() -> TestSuite {
             "  int.add(1, 0)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -487,6 +955,7 @@ pub fn tests() -> TestSuite {
             "  Nil",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_doc())
@@ -514,6 +983,7 @@ pub fn tests() -> TestSuite {
               "  \"now\"",
               "}",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, function_doc())
@@ -541,6 +1011,7 @@ pub fn tests() -> TestSuite {
               "  \"now\"",
               "}",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, function_doc())
@@ -560,6 +1031,69 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.FunctionExample: the doc comment of each public function in `src` has a block of Gleam code.
     group("Docs.FunctionExample", [
+      it(
+        "says that it cannot place a module beside a pattern that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub fn get_one() -> Int {\n  1\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, function_example())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "/// Gives one.\npub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "/// Gives one.\npub fn get_one() -> Int {\n  1\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, function_example())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub fn get_one",
+            message: "the doc comment of get_one has no Gleam example: add one with its imports",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a doc comment with no Gleam block", fn() {
         // Arrange
         let sample =
@@ -569,6 +1103,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -592,6 +1127,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -620,6 +1156,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -648,6 +1185,7 @@ pub fn tests() -> TestSuite {
             "  1",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -668,6 +1206,7 @@ pub fn tests() -> TestSuite {
             "  Nil",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, function_example())
@@ -699,6 +1238,7 @@ pub fn tests() -> TestSuite {
               "  \"now\"",
               "}",
             ])
+            |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
           // Act
           let problems = run_rule(sample, function_example())
@@ -801,6 +1341,69 @@ pub fn tests() -> TestSuite {
     ]),
     // The rule Docs.TypeDoc: each public type in `src` has a doc comment.
     group("Docs.TypeDoc", [
+      it(
+        "says that it cannot place a module beside a pattern that it does not read",
+        fn() {
+          // Arrange
+          let sample =
+            create_sample(
+              path: "src/shop/cart.gleam",
+              source: "pub type Cart {\n  Cart\n}\n",
+            )
+            |> add_file(
+              path: "gleam.toml",
+              source: "name = \"shop\"\ninternal_modules = [\"shop/[ab]*\"]\n",
+            )
+
+          // Act
+          let problems = run_rule(sample, type_doc())
+
+          // Assert
+          problems
+          |> should
+          |> have_problems([
+            create_expected_problem(
+              at: "internal_modules",
+              message: "the rule cannot tell whether shop/cart is hidden, because it does not read the pattern \"shop/[ab]*\" of internal_modules: write each pattern with folder names, * and **, where ** stands for whole folders",
+            )
+            |> set_path("gleam.toml"),
+          ])
+          |> or_fail_with("Expected one finding on the pattern")
+        },
+      ),
+      it("follows the internal_modules of gleam.toml", fn() {
+        // Arrange
+        let sample =
+          create_sample(
+            path: "src/shop/private/price.gleam",
+            source: "pub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "src/shop/internal/price.gleam",
+            source: "pub type Cart {\n  Cart\n}\n",
+          )
+          |> add_file(
+            path: "gleam.toml",
+            source: "name = \"shop\"\ninternal_modules = [\"$PACKAGE/private/*\"]\n",
+          )
+
+        // Act
+        let problems = run_rule(sample, type_doc())
+
+        // Assert
+        problems
+        |> should
+        |> have_problems([
+          create_expected_problem(
+            at: "pub type Cart",
+            message: "the public type Cart has no doc comment: add one that says what it holds",
+          )
+          |> set_path("src/shop/internal/price.gleam"),
+        ])
+        |> or_fail_with(
+          "Expected only the module that gleam.toml leaves public",
+        )
+      }),
       it("reports a public type with no doc comment", fn() {
         // Arrange
         let sample =
@@ -810,6 +1413,7 @@ pub fn tests() -> TestSuite {
             "  Cart(total: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())
@@ -832,6 +1436,7 @@ pub fn tests() -> TestSuite {
             "pub type Total =",
             "  Int",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())
@@ -856,6 +1461,7 @@ pub fn tests() -> TestSuite {
             "  Cart(total: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())
@@ -874,6 +1480,7 @@ pub fn tests() -> TestSuite {
             "  Cart(total: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())
@@ -893,6 +1500,7 @@ pub fn tests() -> TestSuite {
             "  Cache(size: Int)",
             "}",
           ])
+          |> add_file(path: "gleam.toml", source: "name = \"shop\"\n")
 
         // Act
         let problems = run_rule(sample, type_doc())

@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- Docs.ConstantDoc, ConstructorDoc, FunctionDoc, FunctionExample and
+  TypeDoc, Tests.TestFileForModule, Modules.NoModuleAndFolder and
+  Modules.InternalFolders read which modules are hidden from the line
+  `internal_modules` of the `gleam.toml` of each module's package, as
+  Gleam does. Before, they took each module under `<package>/internal/`
+  as hidden and each other module as public, whatever `gleam.toml` said.
+  Modules.InternalFolders takes its folders from the patterns, and its
+  message names the folder of the pattern. A package whose
+  `internal_modules` differs from the default can get other reports.
+  When `gleam.toml` cannot say whether a module is hidden, because it
+  is missing or does not parse, or because a pattern has `?`, `[`, `{`,
+  `\` or `!`, or a `**` that may or may not match, each of these rules
+  gives one problem on `gleam.toml` that names the modules and the
+  patterns, and reports nothing else for those modules.
 - A check on a branch says so when the copy of the start of the branch
   cannot copy a downloaded package, and does not compare the rules that
   read types with that commit. Before, the copy could lack a file, and
