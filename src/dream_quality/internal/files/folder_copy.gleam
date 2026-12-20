@@ -1,7 +1,8 @@
 //// A copy of a folder that stops at the first file or folder that it
 //// cannot read or write, and names it. simplifile 2.7.0 `copy_directory`
 //// returns `Ok` when a file inside the folder is not copied, and the
-//// proofs of `fix` must run on a copy that has each file of the package.
+//// copies of `fix` and of the run on the start of a branch must hold each
+//// file of the folder.
 
 import gleam/list.{try_each}
 import gleam/result.{map_error, try}

@@ -27,6 +27,13 @@ pub type Failure {
     /// Why it could not be read.
     cause: FileError,
   )
+  /// A file or folder could not be copied.
+  CopyFailed(
+    /// The path that the copy could not read or write.
+    path: String,
+    /// Why.
+    cause: FileError,
+  )
   /// A file or a folder could not be written, copied, renamed or deleted.
   WriteFailed(
     /// The path of the file or the folder.
@@ -179,6 +186,8 @@ pub fn format_failure(failure: Failure) -> String {
   case failure {
     ReadFailed(path:, cause:) ->
       "could not read " <> path <> ": " <> describe_error(cause)
+    CopyFailed(path:, cause:) ->
+      "could not copy " <> path <> ": " <> describe_error(cause)
     WriteFailed(path:, cause:) ->
       "could not write " <> path <> ": " <> describe_error(cause)
     RunFailed(program:, arguments:, folder:, exit_code:, output:) ->

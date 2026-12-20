@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - Unreleased
 
 ### Changed
+- A check on a branch says so when the copy of the start of the branch
+  cannot copy a downloaded package, and does not compare the rules that
+  read types with that commit. Before, the copy could lack a file, and
+  the comparison ran on it.
 - `fix` stops when its first check cannot read or parse a file: it
   writes nothing, lists each such file with the words of a plain check,
   and exits with code 2. Before, it dropped those failures, and could say
