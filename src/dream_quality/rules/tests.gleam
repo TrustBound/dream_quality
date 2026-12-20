@@ -13,6 +13,9 @@ import dream_quality.{
   get_texts, set_allowed_inputs, set_include, set_input, set_ordered, set_texts,
 }
 import dream_quality/internal/hidden/test_uses.{find_hidden_uses}
+import dream_quality/internal/hidden/visibility.{
+  is_visible, read_package_hidden_modules,
+}
 import dream_quality/internal/settings/setting_texts.{find_rule_texts}
 import dream_quality/internal/syntax/byte.{
   get_line_number, get_utf8_byte_count, get_utf8_slice,
@@ -188,13 +191,14 @@ pub fn one_matcher_per_file(type_name type_name: String) -> Rule {
 /// that has a public function has a test file of the same name, as
 /// `test/shop/cart_test.gleam` for `src/shop/cart.gleam`.
 ///
-/// Returns the rule. It has no setting. It reads all files together, so
-/// its input is always all files, and the paths of the run must hold the
-/// tests. A module under `<package>/internal/` is hidden, and a module with
-/// only types or constants has nothing to call, so they need no test file.
-/// A Gleam file in no `src` folder is no module, so it needs no test file.
-/// A function with `@internal` is not in the docs, so it does not count as
-/// a public function.
+/// Returns the rule. It has no setting. It reads all files together, so its
+/// input is always all files, and the paths of the run must hold the tests. A
+/// module that the line `internal_modules` of the `gleam.toml` of its package
+/// hides, or a module under `<package>/internal/` when it has no such line, is
+/// hidden, and a module with only types or constants has nothing to call, so
+/// they need no test file. A Gleam file in no `src` folder is no module, so it
+/// needs no test file. A function with `@internal` is not in the docs, so it
+/// does not count as a public function.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -212,7 +216,10 @@ pub fn test_file_for_module() -> Rule {
   create_rule(
     name: "Tests.TestFileForModule",
     description: "Each public module with a public function has a test file.",
-    check: OnModules(find_modules_without_tests),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_modules_without_tests,
+    ),
   )
   |> set_input(AllFiles)
   |> set_allowed_inputs([AllFiles])
@@ -795,7 +802,8 @@ fn create_matcher_finding(
 
 fn find_modules_without_tests(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
   let all = get_files(files)
   let tests =
@@ -803,7 +811,7 @@ fn find_modules_without_tests(
     |> filter(is_test)
     |> map(get_module_name)
   all
-  |> filter(is_test_needed)
+  |> filter(is_test_needed(_, texts))
   |> filter_map(find_missing_test(_, tests))
 }
 
@@ -811,18 +819,21 @@ fn is_test(file: File) -> Bool {
   get_kind(file) == Test
 }
 
-fn is_test_needed(file: File) -> Bool {
-  is_public_source_module(file)
+fn is_test_needed(file: File, texts: Texts) -> Bool {
+  is_public_source_module(file, texts)
   && any(get_syntax(file).functions, is_public_function)
 }
 
-fn is_public_source_module(file: File) -> Bool {
-  get_kind(file) == Source && is_public_under_src(file)
+fn is_public_source_module(file: File, texts: Texts) -> Bool {
+  get_kind(file) == Source && is_public_under_src(file, texts)
 }
 
-fn is_public_under_src(file: File) -> Bool {
+fn is_public_under_src(file: File, texts: Texts) -> Bool {
   is_under_src(split(get_path(file), "/"))
-  && !is_internal(get_module_name(file))
+  && is_visible(
+    read_package_hidden_modules(texts, path: get_path(file)),
+    get_module_name(file),
+  )
 }
 
 /// Whether a folder of the path is `src`. A file is a `Source` file when
@@ -835,13 +846,6 @@ fn is_under_src(segments: List(String)) -> Bool {
     [] | [_] -> False
     ["src", ..] -> True
     [_, ..rest] -> is_under_src(rest)
-  }
-}
-
-fn is_internal(name: String) -> Bool {
-  case split(name, "/") {
-    [_, "internal", ..] -> True
-    _ -> False
   }
 }
 

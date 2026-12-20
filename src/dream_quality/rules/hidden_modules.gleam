@@ -44,6 +44,11 @@ const unread_signs = ["?", "[", "{", "\\", "!"]
 /// match more with a `*`, so a module that the rule names is always hidden.
 /// A pattern with `?`, `[`, `{`, `\` or `!` gets no report.
 ///
+/// The folder `internal` in its name and its message is the fact that this
+/// rule states, not a reading of `gleam.toml`. A team that keeps its hidden
+/// modules in another folder does not add this rule: the other rules that
+/// care whether a module is hidden read `internal_modules`.
+///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/hidden_outside_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam

@@ -17,11 +17,13 @@ import dream_quality.{
 }
 import dream_quality/internal/files/glob.{is_match}
 import gleam/dict.{type Dict}
-import gleam/list.{all, any, filter_map, find, map}
+import gleam/list.{
+  all, any, append, drop, filter_map, find, map, reverse, take_while, unique,
+}
 import gleam/result.{is_ok, replace_error, try, unwrap}
 import gleam/string.{
-  contains, drop_start, ends_with, join, length, replace, split, split_once,
-  starts_with,
+  contains, drop_end, drop_start, ends_with, join, length, replace, split,
+  split_once, starts_with,
 }
 import tom.{type Toml, NotFound, String, WrongType, get_array, get_string, parse}
 
@@ -48,24 +50,37 @@ pub opaque type HiddenModules {
 /// The signs of a pattern that are not read.
 const unread_signs = ["?", "[", "{", "\\", "!"]
 
-/// Reads the patterns from the text `gleam.toml`, with `$PACKAGE` replaced
-/// by the name of the package.
-///
-/// Returns `UnknownModules` when there is no `gleam.toml`, it does not
-/// parse, it names no package, or the line is not a list of texts.
 pub fn read_hidden_modules(texts: Texts) -> HiddenModules {
-  get_text_files(texts)
-  |> find(is_gleam_toml)
-  |> try(parse_config)
-  |> unwrap(UnknownModules)
+  read_config_hidden_modules(texts, "gleam.toml")
 }
 
-/// Whether Gleam hides the module, named as an import names it.
+pub fn read_package_hidden_modules(
+  texts: Texts,
+  path path: String,
+) -> HiddenModules {
+  read_config_hidden_modules(texts, get_package_config(path))
+}
+
 pub fn get_visibility(hidden: HiddenModules, module: String) -> Visibility {
   case hidden {
     UnknownModules -> Unknown
     HiddenModules(patterns:, place:) ->
       get_pattern_visibility(patterns, module:, place:)
+  }
+}
+
+pub fn is_visible(hidden: HiddenModules, module: String) -> Bool {
+  case get_visibility(hidden, module) {
+    Visible(..) -> True
+    Hidden | Unknown -> False
+  }
+}
+
+pub fn get_hidden_folders(hidden: HiddenModules) -> List(String) {
+  case hidden {
+    UnknownModules -> []
+    HiddenModules(patterns:, place: _) ->
+      patterns |> filter_map(parse_pattern_folder) |> unique
   }
 }
 
@@ -76,8 +91,6 @@ pub fn get_text_value(value: Toml) -> Result(String, Nil) {
   }
 }
 
-/// A pattern that ends in `/**` needs one more name here, because Gleam
-/// may not match the folder itself.
 pub fn get_strict_pattern(pattern: String) -> String {
   case ends_with(pattern, "/**") {
     True -> pattern <> "/*"
@@ -85,8 +98,67 @@ pub fn get_strict_pattern(pattern: String) -> String {
   }
 }
 
-fn is_gleam_toml(file: TextFile) -> Bool {
-  get_text_path(file) == "gleam.toml"
+/// Reads the patterns from the text `gleam.toml`, with `$PACKAGE` replaced
+/// by the name of the package.
+///
+/// Returns `UnknownModules` when there is no `gleam.toml`, it does not
+/// parse, it names no package, or the line is not a list of texts.
+/// Reads the patterns of the package of the file at `path`: the
+/// `gleam.toml` beside its first folder `src`, `test` or `dev`, so that a
+/// module of a package inside the package follows its own `gleam.toml`.
+///
+/// Returns `UnknownModules` as `read_hidden_modules` does.
+fn read_config_hidden_modules(texts: Texts, config: String) -> HiddenModules {
+  get_text_files(texts)
+  |> find(has_text_path(_, config))
+  |> try(parse_config)
+  |> unwrap(UnknownModules)
+}
+
+/// The path of the `gleam.toml` of the package that holds the file. A
+/// file in no folder `src`, `test` or `dev` is of the root package.
+fn get_package_config(path: String) -> String {
+  let folders = split(path, "/") |> reverse |> drop(1) |> reverse
+  let package = take_while(folders, is_outside_code_folder)
+  case package == folders {
+    True -> "gleam.toml"
+    False -> package |> append(["gleam.toml"]) |> join("/")
+  }
+}
+
+fn is_outside_code_folder(name: String) -> Bool {
+  !list.contains(["src", "test", "dev"], name)
+}
+
+/// Whether Gleam hides the module, named as an import names it.
+/// Tells whether Gleam surely leaves the module public. A module that the
+/// patterns cannot place is not.
+/// The folders of hidden modules that the patterns name: the folder `F`
+/// of each pattern `F`, `F/*` or `F/**` with no other sign. A pattern such
+/// as `shop/*_internal` names no folder.
+fn parse_pattern_folder(pattern: String) -> Result(String, Nil) {
+  let folder = pattern |> remove_suffix("/**") |> remove_suffix("/*")
+  case is_plain_folder(folder) {
+    True -> Ok(folder)
+    False -> Error(Nil)
+  }
+}
+
+fn remove_suffix(text: String, suffix: String) -> String {
+  case ends_with(text, suffix) {
+    True -> drop_end(text, length(suffix))
+    False -> text
+  }
+}
+
+fn is_plain_folder(folder: String) -> Bool {
+  folder != "" && !any(["*", ..unread_signs], contains(folder, _))
+}
+
+/// A pattern that ends in `/**` needs one more name here, because Gleam
+/// may not match the folder itself.
+fn has_text_path(file: TextFile, path: String) -> Bool {
+  get_text_path(file) == path
 }
 
 fn parse_config(file: TextFile) -> Result(HiddenModules, Nil) {

@@ -2,17 +2,21 @@
 //// and each public function, type, constructor and constant in `src` has a
 //// `///` comment. No rule is on until a team adds it to its standards.
 ////
-//// A module under `<package>/internal/` is hidden, so its public items need
-//// no doc comment. Gleam hides those modules when `gleam.toml` has no
-//// `internal_modules` line.
+//// A hidden module needs no doc comment for its public items. The rules
+//// read which modules are hidden from the line `internal_modules` of the
+//// `gleam.toml` of their package; without the line, Gleam hides the
+//// modules under `<package>/internal/`.
 
 import dream_quality.{
   type File, type Files, type Finding, type Rule, type Settings, type TextFile,
-  type Texts, type TextsSetting, OnModules, OnTexts, Source, add_fix,
-  create_file_finding, create_finding, create_line_finding, create_rule,
+  type Texts, type TextsSetting, OnModules, OnModulesAndTexts, OnTexts, Source,
+  add_fix, create_file_finding, create_finding, create_line_finding, create_rule,
   create_text_finding, create_texts_setting, get_files, get_kind,
-  get_module_name, get_paths, get_source, get_syntax, get_text, get_text_files,
-  get_text_path, get_texts, set_ordered, set_texts,
+  get_module_name, get_path, get_paths, get_source, get_syntax, get_text,
+  get_text_files, get_text_path, get_texts, set_ordered, set_texts,
+}
+import dream_quality/internal/hidden/visibility.{
+  is_visible, read_package_hidden_modules,
 }
 import dream_quality/internal/rule_fixes/guide_contents.{get_contents_fix}
 import dream_quality/internal/rule_fixes/section_order.{
@@ -88,10 +92,12 @@ pub fn module_doc() -> Rule {
 /// Makes the rule `Docs.FunctionDoc`: each public function in `src` has a
 /// doc comment.
 ///
-/// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`, and a function with `@internal`, which is not in
-/// the docs. A function with a definition for each `@target` has one place
-/// in the docs, so one doc comment for its name is enough.
+/// Returns the rule. It has no setting. It skips the modules that the line
+/// `internal_modules` of the `gleam.toml` of their package hides, or the
+/// modules under `<package>/internal/` when it has no such line, and a function
+/// with `@internal`, which is not in the docs. A function with a definition for
+/// each `@target` has one place in the docs, so one doc comment for its name is
+/// enough.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -109,16 +115,20 @@ pub fn function_doc() -> Rule {
   create_rule(
     name: "Docs.FunctionDoc",
     description: "Each public function in src has a doc comment.",
-    check: OnModules(find_functions_without_doc),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_functions_without_doc,
+    ),
   )
 }
 
 /// Makes the rule `Docs.TypeDoc`: each public type and type alias in `src`
 /// has a doc comment.
 ///
-/// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`, and a type with `@internal`, which is not in the
-/// docs.
+/// Returns the rule. It has no setting. It skips the modules that the line
+/// `internal_modules` of the `gleam.toml` of their package hides, or the
+/// modules under `<package>/internal/` when it has no such line, and a type
+/// with `@internal`, which is not in the docs.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -136,7 +146,10 @@ pub fn type_doc() -> Rule {
   create_rule(
     name: "Docs.TypeDoc",
     description: "Each public type in src has a doc comment.",
-    check: OnModules(find_types_without_doc),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_types_without_doc,
+    ),
   )
 }
 
@@ -144,10 +157,11 @@ pub fn type_doc() -> Rule {
 /// in `src` has a doc comment.
 ///
 /// Returns the rule. It has no setting. Nobody outside the module sees the
-/// constructors of an opaque type, so the rule skips it. It skips the
-/// modules under `<package>/internal/`, and a type with `@internal`, which
-/// is not in the docs. A doc comment on a field does not count for the
-/// constructor.
+/// constructors of an opaque type, so the rule skips it. It skips the modules
+/// that the line `internal_modules` of the `gleam.toml` of their package hides,
+/// or the modules under `<package>/internal/` when it has no such line, and a
+/// type with `@internal`, which is not in the docs. A doc comment on a field
+/// does not count for the constructor.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -165,17 +179,21 @@ pub fn constructor_doc() -> Rule {
   create_rule(
     name: "Docs.ConstructorDoc",
     description: "Each constructor of a public type in src has a doc comment.",
-    check: OnModules(find_constructors_without_doc),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_constructors_without_doc,
+    ),
   )
 }
 
 /// Makes the rule `Docs.ConstantDoc`: each public constant in `src` has a
 /// doc comment.
 ///
-/// Returns the rule. It has no setting. It skips the modules under
-/// `<package>/internal/`, and a constant with `@internal`, which is not in
-/// the docs. One doc comment for the name of a constant with a definition
-/// for each `@target` is enough.
+/// Returns the rule. It has no setting. It skips the modules that the line
+/// `internal_modules` of the `gleam.toml` of their package hides, or the
+/// modules under `<package>/internal/` when it has no such line, and a constant
+/// with `@internal`, which is not in the docs. One doc comment for the name of
+/// a constant with a definition for each `@target` is enough.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -193,18 +211,22 @@ pub fn constant_doc() -> Rule {
   create_rule(
     name: "Docs.ConstantDoc",
     description: "Each public constant in src has a doc comment.",
-    check: OnModules(find_constants_without_doc),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_constants_without_doc,
+    ),
   )
 }
 
 /// Makes the rule `Docs.FunctionExample`: the doc comment of each public
 /// function in `src` has a block of Gleam code.
 ///
-/// Returns the rule. It has no setting. A function with no doc comment also
-/// has no example, so this rule reports it too. It skips the modules under
-/// `<package>/internal/`, and a function with `@internal`, which is not in
-/// the docs. One example for the name of a function with a definition for
-/// each `@target` is enough.
+/// Returns the rule. It has no setting. A function with no doc comment also has
+/// no example, so this rule reports it too. It skips the modules that the line
+/// `internal_modules` of the `gleam.toml` of their package hides, or the
+/// modules under `<package>/internal/` when it has no such line, and a function
+/// with `@internal`, which is not in the docs. One example for the name of a
+/// function with a definition for each `@target` is enough.
 ///
 /// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/doc/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
@@ -222,7 +244,10 @@ pub fn function_example() -> Rule {
   create_rule(
     name: "Docs.FunctionExample",
     description: "The doc comment of each public function in src has a Gleam example.",
-    check: OnModules(find_functions_without_example),
+    check: OnModulesAndTexts(
+      paths: ["gleam.toml", "**/gleam.toml"],
+      find: find_functions_without_example,
+    ),
   )
 }
 
@@ -700,24 +725,25 @@ fn find_module_without_doc(file: File) -> Result(Finding, Nil) {
 
 fn find_functions_without_doc(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files), find_functions_without_doc_in_file)
+  flat_map(get_public_files(files, texts), find_functions_without_doc_in_file)
 }
 
-/// The files of `src` outside `<package>/internal/`.
-fn get_public_files(files: Files) -> List(File) {
+/// The files of `src` that Gleam surely leaves public, by the line
+/// `internal_modules` of the `gleam.toml` of their package or by its
+/// default.
+fn get_public_files(files: Files, texts: Texts) -> List(File) {
   files
   |> get_files
   |> filter(is_source)
-  |> filter(is_public_module)
+  |> filter(is_public_module(_, texts))
 }
 
-fn is_public_module(file: File) -> Bool {
-  case split(get_module_name(file), "/") {
-    [_, "internal", ..] -> False
-    _ -> True
-  }
+fn is_public_module(file: File, texts: Texts) -> Bool {
+  read_package_hidden_modules(texts, path: get_path(file))
+  |> is_visible(get_module_name(file))
 }
 
 fn create_doc_file(file: File) -> DocFile {
@@ -811,8 +837,12 @@ fn find_missing_doc(
   }
 }
 
-fn find_types_without_doc(files: Files, _settings: Settings) -> List(Finding) {
-  flat_map(get_public_files(files), find_types_without_doc_in_file)
+fn find_types_without_doc(
+  files: Files,
+  texts: Texts,
+  settings _settings: Settings,
+) -> List(Finding) {
+  flat_map(get_public_files(files, texts), find_types_without_doc_in_file)
 }
 
 fn find_types_without_doc_in_file(file: File) -> List(Finding) {
@@ -865,9 +895,13 @@ fn format_type_message(name: String) -> String {
 
 fn find_constructors_without_doc(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files), find_constructors_without_doc_in_file)
+  flat_map(
+    get_public_files(files, texts),
+    find_constructors_without_doc_in_file,
+  )
 }
 
 fn find_constructors_without_doc_in_file(file: File) -> List(Finding) {
@@ -917,9 +951,10 @@ fn create_constructor_finding(
 
 fn find_constants_without_doc(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files), find_constants_without_doc_in_file)
+  flat_map(get_public_files(files, texts), find_constants_without_doc_in_file)
 }
 
 fn find_constants_without_doc_in_file(file: File) -> List(Finding) {
@@ -998,9 +1033,13 @@ fn find_constant_without_doc(
 
 fn find_functions_without_example(
   files: Files,
-  _settings: Settings,
+  texts: Texts,
+  settings _settings: Settings,
 ) -> List(Finding) {
-  flat_map(get_public_files(files), find_functions_without_example_in_file)
+  flat_map(
+    get_public_files(files, texts),
+    find_functions_without_example_in_file,
+  )
 }
 
 fn find_functions_without_example_in_file(file: File) -> List(Finding) {
