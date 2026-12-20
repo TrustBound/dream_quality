@@ -113,7 +113,7 @@ Each public module, with its types (and their constructors), functions and const
 
 ## Testing
 
-- 3119 tests, 0 failed, 100% line coverage of `src` (10241 of 10241 lines). Mode: one `make check` in a fresh clone of release/0.1.0 at e828527: the format check, the build with warnings as errors, `gleam test` with line coverage on, Dream Quality on its own code, the check of the docs code blocks, and the docs build. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 3505 tests, 0 failed, 100% line coverage of `src` (11476 of 11476 lines). Mode: the steps of `ci.yml` in order, on release/0.1.0 at dbf9e66 with the changes of the docs of this release: the format check, the build with warnings as errors, the export of the interface and the check of hidden types, `gleam test` with line coverage on, Dream Quality on its own code, the check of the docs code blocks, and the docs build. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with the rules of its own standards, and finds no problem
 - The tests compare the output in the docs with the real output
