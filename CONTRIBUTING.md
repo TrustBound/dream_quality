@@ -98,7 +98,7 @@ This repository follows the Dream rule set: the rules of the package `dream_stan
 
 Two files name what the checks use, one value each:
 
-- `scripts/dream-standards-ref`: the ref of the rule package `dream_standards`. It stays `release/0.1.0` until Dream Standards has a released version, and then names that version.
+- `scripts/dream-standards-ref`: the ref of the rule package `dream_standards`, the tag of its released version, such as `1.0.0`.
 - `scripts/base-branch`: the branch of this repository that a check starts from, `main`.
 
 Both runs use `check` with the base `origin/<branch>`, where `<branch>` is the line of `scripts/base-branch`. So they count the commits of the branch from that base, and not the older commits of the repository. On each pull request, the workflow Standards checks out `dream_standards` at the same ref, and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Commit the documents that the script writes.
