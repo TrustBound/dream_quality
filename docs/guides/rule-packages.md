@@ -25,8 +25,6 @@ cd shop_standards
 gleam add dream_quality
 ```
 
-Until Dream Quality 0.1.0 is on Hex, `gleam add` cannot find it: add it from GitHub, as [Before the release](../../README.md#before-the-release) shows. Put the line under `[dependencies]` here.
-
 3. In `src/shop_standards.gleam`, write one public function with no parameters that gives the rule package. `init --package` looks for this function, so give only one.
 
 4. Write each rule as a public function of its own. Then a team can give its form of the rule to `set_rule`, such as `shop_standards.no_nested_case() |> set_severity(Warn)`.
@@ -289,7 +287,7 @@ Test each rule with the test kit of Dream Quality, as [the testing guide](testin
 
 ## Publish the package
 
-Publish the package to Hex with `gleam publish`, once Dream Quality 0.1.0 is on Hex: Hex takes no package with a dependency from GitHub. A team then adds it and starts its standards from it. The team adds Dream Quality too, because the file of its standards imports it.
+Publish the package to Hex with `gleam publish`. A team then adds it and starts its standards from it. The team adds Dream Quality too, because the file of its standards imports it.
 
 ### Start from the package <a href="https://github.com/TrustBound/dream_quality/blob/0.1.0/test/snippets/commands/init_package.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 

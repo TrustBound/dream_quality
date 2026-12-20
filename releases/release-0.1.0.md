@@ -1,6 +1,6 @@
 # Dream Quality 0.1.0 Release Notes
 
-**Release Date:** Unreleased
+**Release Date:** 2026-12-20
 
 This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule that checks the code is on until a team adds it. Only the four rules that check the `nolint` comments are on from the start. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports the problems in groups by rule, with the severity of each group, and each problem with its file, line, column and rule.
 
@@ -113,7 +113,7 @@ Each public module, with its types (and their constructors), functions and const
 
 ## Testing
 
-- 3544 tests, 0 failed, 100% line coverage of `src` (11560 of 11560 lines). Mode: the steps of `ci.yml` in order, on release/0.1.0 at 2397eb3 with dream_test at the tip of its release/3.1.0 (29e2045) and dream_errors at the tip of its release/2.0.0 (266ccad): the format check, the build with warnings as errors, the export of the interface and the check of hidden types, `gleam test` with line coverage on, Dream Quality on its own code, the check of the docs code blocks, and the docs build. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
+- 3544 tests, 0 failed, 100% line coverage of `src` (11560 of 11560 lines). Mode: the steps of `ci.yml` in order, on release/0.1.0 at dc46804 with the changes of the release, and with dream_errors 2.0.0 and dream_test 3.1.0 from Hex: the format check, the build with warnings as errors, the export of the interface and the check of hidden types, `gleam test` with line coverage on, Dream Quality on its own code, the check of the docs code blocks, and the docs build. Gleam 1.19.2, Erlang/OTP 29, macOS 27.2.1 on an Apple M1 Max with 64 GB
 - The tests run the command line as a function, so the exit codes and the output count toward the coverage
 - Dream Quality runs on its own code with the rules of its own standards, and finds no problem
 - The tests compare the output in the docs with the real output

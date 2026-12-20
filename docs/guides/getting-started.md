@@ -26,8 +26,6 @@ Add Dream Quality as a development dependency:
 gleam add --dev dream_quality
 ```
 
-Until Dream Quality 0.1.0 is on Hex, `gleam add` cannot find it: add it from GitHub, as [Before the release](../../README.md#before-the-release) shows.
-
 The first build prints `Deprecated value used` warnings from glexer and glance, the two packages that Dream Quality uses to read Gleam code. They come from calls of `string.byte_size`, a function that gleam_stdlib deprecates. They are not from your code or from Dream Quality, and the build goes on.
 
 ## A blank start
@@ -109,8 +107,6 @@ A rule package is a Gleam package that gives a list of rules. A team writes one 
 gleam add --dev dream_quality shop_standards
 gleam run -m dream_quality -- init --package=shop_standards
 ```
-
-Until Dream Quality 0.1.0 is on Hex, `gleam add` cannot find it: add it from GitHub, as [Before the release](../../README.md#before-the-release) shows.
 
 `init` reads the source of the package to find its function that gives the rule package. It finds the source through `manifest.toml`, so add the package first.
 

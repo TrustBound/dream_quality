@@ -201,16 +201,6 @@ The compiled code and the public interface are the same.
 gleam add --dev dream_quality
 ```
 
-### Before the release
-
-Dream Quality 0.1.0 is not on Hex yet, so `gleam add` cannot find it. Until it is, add this line under `[dev_dependencies]` in `gleam.toml` in place of the command above:
-
-```toml illustration
-dream_quality = { git = "https://github.com/TrustBound/dream_quality.git", ref = "release/0.1.0" }
-```
-
-Each guide that gives `gleam add dream_quality` means this line until the release.
-
 Then let `init` write the standards of your package in `dev/our_standards.gleam`. It starts blank, or with all rules of a rule package of your team (`--package=NAME`). [Start from an empty folder](docs/guides/getting-started.md) shows both starts and their output.
 
 ```sh illustration
