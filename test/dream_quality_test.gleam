@@ -103,13 +103,13 @@ import dream_quality/valid_rules_test
 import dream_test/coverage.{
   exclude_with_reason, json_path, minimum_percent, show_missing,
 }
+import dream_test/parallel.{ParallelConfig}
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
 import dream_test/runner.{
   add_suites_with_config, default_timeout_ms, exit_on_failure, max_concurrency,
   progress_reporter, results_reporters, run,
 }
-import dream_test/types.{ParallelConfig}
 import fixtures/packages.{keep_git_inside_build}
 import fixtures/projects.{create_project_states}
 import team/long_function_name_test
