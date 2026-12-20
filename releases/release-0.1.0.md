@@ -1,6 +1,6 @@
 # Dream Quality 0.1.0 Release Notes
 
-**Release Date:** Unreleased
+**Release Date:** 2026-12-20
 
 This is the first release of Dream Quality. It checks Gleam code against the coding standards of a team. It holds no rule set of its own: no rule that checks the code is on until a team adds it. Only the four rules that check the `nolint` comments are on from the start. A team writes its own rules, turns on some of the optional rules that come with the tool, or does both. It reports the problems in groups by rule, with the severity of each group, and each problem with its file, line, column and rule.
 

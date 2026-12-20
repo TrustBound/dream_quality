@@ -7,7 +7,7 @@ Teams use Dream Quality to check their code against their standards. A wrong pro
 1. Run `gleam test`.
 2. Make sure that the line coverage is 100%. The test main fails the run below 100%.
 
-The tests use [dream_test](https://github.com/TrustBound/dream_test). Until Dream Test 3.1.0 is on Hex, `gleam.toml` names one commit of its `main` branch as a Git development dependency, because the tests need `dream_test/vm` from 3.1.0. At the release of Dream Quality, this becomes the Hex version `>= 3.1.0`. Each test has the parts Arrange, Act and Assert, makes one assertion, and compares exact values.
+The tests use [dream_test](https://github.com/TrustBound/dream_test). `gleam.toml` takes it from Hex, at `>= 3.1.0`, because the tests need `dream_test/vm` from 3.1.0. Each test has the parts Arrange, Act and Assert, makes one assertion, and compares exact values.
 
 - Each test is its own `it`, written out. Do not make tests from a list of cases.
 - A test name says what a user of the package gets, not which function runs.
@@ -98,8 +98,8 @@ This repository follows the Dream rule set: the rules of the package `dream_stan
 
 Two files name what the checks use, one value each:
 
-- `scripts/dream-standards-ref`: the ref of the rule package `dream_standards`, a branch now and a released version later.
-- `scripts/base-branch`: the branch of this repository that a check starts from, `release/0.1.0` now and `main` after the release.
+- `scripts/dream-standards-ref`: the ref of the rule package `dream_standards`. It stays `release/0.1.0` until Dream Standards has a released version, and then names that version.
+- `scripts/base-branch`: the branch of this repository that a check starts from, `main`.
 
 Both runs use `check` with the base `origin/<branch>`, where `<branch>` is the line of `scripts/base-branch`. So they count the commits of the branch from that base, and not the older commits of the repository. On each pull request, the workflow Standards checks out `dream_standards` at the same ref, and runs the script with `check`: every rule of the Dream rule set, the boxes of the checklist, and whether `AGENTS.md` and the template are up to date. Commit the documents that the script writes.
 
