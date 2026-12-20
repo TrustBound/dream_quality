@@ -76,9 +76,12 @@ import dream_quality/internal/fix/runner.{
 import dream_quality/internal/messages/commit_exceptions.{
   apply_commit_exceptions,
 }
+import dream_quality/internal/messages/message_read_text.{
+  format_message_note, format_message_read_error,
+}
 import dream_quality/internal/messages/read_messages.{
-  type MessageFlags, MessageFlags, load_message_file, load_messages,
-  no_message_flags,
+  type MessageFlags, type MessageReadError, MessageFlags, load_message_file,
+  load_messages, no_message_flags,
 }
 import dream_quality/internal/report/explain.{format_rule, format_unknown_rule}
 import dream_quality/internal/report/rule_changes.{
@@ -687,16 +690,20 @@ fn is_written_problem(problem: Problem) -> Bool {
 }
 
 fn get_read_diagnostics(
-  read: Result(List(SourceMessage), String),
+  read: Result(List(SourceMessage), MessageReadError),
 ) -> List(Diagnostic) {
   case read {
     Ok(_messages) -> []
-    Error(reason) -> [create_message_diagnostic(reason)]
+    Error(error) -> [create_read_diagnostic(error)]
   }
 }
 
 /// The problems of the rules of messages, and why the run could not read
 /// some messages.
+fn create_read_diagnostic(error: MessageReadError) -> Diagnostic {
+  create_message_diagnostic(format_message_read_error(error))
+}
+
 fn run_message_rules(run: PackageRun) -> MessagesChecked {
   let rules = filter(get_valid_rules(run.rules), is_on)
   let read =
@@ -714,8 +721,8 @@ fn run_message_rules(run: PackageRun) -> MessagesChecked {
         commits: read.commits,
         rules:,
       ),
-    diagnostics: list.map(read.reasons, create_message_diagnostic),
-    notes: read.notes,
+    diagnostics: list.map(read.reasons, create_read_diagnostic),
+    notes: list.map(read.notes, format_message_note),
     messages: read.messages,
   )
 }
