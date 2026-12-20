@@ -1511,19 +1511,25 @@ fn omit_recorded_problems(
   recorded recorded: List(Problem),
   root root: String,
 ) -> FileOutcome {
-  case outcome.report {
-    Ok(report) ->
-      FileOutcome(
-        ..outcome,
-        report: Ok(
-          LintReport(
-            ..report,
-            fixes: list.filter(report.fixes, is_open_fix(_, recorded:, root:)),
-          ),
-        ),
-      )
-    Error(_) -> outcome
-  }
+  FileOutcome(
+    ..outcome,
+    report: result.map(outcome.report, omit_recorded_fixes_of_report(
+      _,
+      recorded:,
+      root:,
+    )),
+  )
+}
+
+fn omit_recorded_fixes_of_report(
+  report: LintReport,
+  recorded recorded: List(Problem),
+  root root: String,
+) -> LintReport {
+  LintReport(
+    ..report,
+    fixes: list.filter(report.fixes, is_open_fix(_, recorded:, root:)),
+  )
 }
 
 fn is_open_fix(
