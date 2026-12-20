@@ -19,9 +19,20 @@
 import dream_quality.{type Rule, ByReader, create_rule, set_include}
 import dream_quality/command.{run_command_line}
 import dream_quality/rules/code.{
-  few_parameters, no_error_discard, no_nested_case,
+  few_parameters, few_paths, no_error_discard, no_nested_case,
 }
-import dream_quality/rules/names.{no_module_prefix}
+import dream_quality/rules/git.{
+  type Template, NeedsScope, blank_line_after_title, branch_prefix,
+  commit_section_order, commit_sections, commit_title, create_template,
+  create_title_form, empty_commit_section, text_before_sections,
+}
+import dream_quality/rules/modules.{
+  Imports, PrivateFunctions, PublicFunctions, Types, no_needless_qualification,
+  part_order,
+}
+import dream_quality/rules/names.{
+  listed_verb, no_get_from_storage, no_module_prefix,
+}
 import dream_quality/standards.{
   type Standards, add_rule, create_standards, set_exclude, set_paths,
 }
@@ -37,8 +48,39 @@ pub fn create_dream_quality_standards() -> Standards {
   |> add_rule(no_error_discard())
   |> add_rule(no_module_prefix())
   |> add_rule(create_parameters_rule())
+  |> add_rule(few_paths(max_paths: 2))
+  |> add_rule(no_get_from_storage(storage: ["simplifile"]))
+  |> add_rule(listed_verb(verbs: table_verbs, named_types: ["Rule"]))
+  |> add_rule(no_needless_qualification())
+  |> add_rule(
+    part_order(order: [Imports, Types, PublicFunctions, PrivateFunctions]),
+  )
+  |> add_rule(
+    commit_title(create_title_form(
+      types: [
+        "feat",
+        "fix",
+        "docs",
+        "refactor",
+        "test",
+        "perf",
+        "build",
+        "ci",
+        "chore",
+      ],
+      scope: NeedsScope,
+    )),
+  )
+  |> add_rule(commit_sections(create_commit_template()))
+  |> add_rule(commit_section_order(create_commit_template()))
+  |> add_rule(empty_commit_section(create_commit_template()))
+  |> add_rule(text_before_sections(create_commit_template()))
+  |> add_rule(blank_line_after_title())
+  |> add_rule(branch_prefix(["feature/", "fix/", "release/"], base: ["main"]))
   |> set_paths(["src", "test"])
-  |> set_exclude(["test/fixtures/valid.gleam", "test/snippets/rules/**"])
+  |> set_exclude([
+    "fixtures/**", "test/fixtures/valid.gleam", "test/snippets/rules/**",
+  ])
 }
 
 /// The rules of this repository that the Dream rule set does not have: at
@@ -47,6 +89,27 @@ pub fn create_dream_quality_standards() -> Standards {
 /// them too.
 pub fn get_added_rules() -> List(Rule) {
   [create_parameters_rule(), fixture_projects()]
+}
+
+/// The verbs of the table of 4.1 of the Dream standards, as the Dream rule
+/// set gives them to `Naming.ListedVerb`. The script that runs the Dream
+/// rule set stops when they differ.
+const table_verbs = [
+  "create_*", "build_*", "get_*", "walk_*", "find_*", "count_*", "compare_*",
+  "set_*", "add_*", "remove_*", "omit_*", "trim_*", "sort_*", "apply_*",
+  "split_*", "join_*", "parse_*", "format_*", "serialize_*", "deserialize_*",
+  "is_*", "has_*", "validate_*", "require_*", "match_*", "route_*", "handle_*",
+  "recover_from_*", "authenticate_*", "authorize_*", "start_*", "run_*",
+  "stop_*", "shutdown_*", "init_*", "load_*", "save_*", "print_*", "store_*",
+  "restore_*", "delete_*", "copy_*", "*_to_*",
+]
+
+/// The headings of the text of a commit, from rule 12.1.
+fn create_commit_template() -> Template {
+  create_template(headings: [
+    "## Why This Change Was Made", "## What Was Changed",
+    "## Note to Future Engineer",
+  ])
 }
 
 fn create_parameters_rule() -> Rule {

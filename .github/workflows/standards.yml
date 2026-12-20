@@ -35,13 +35,17 @@ jobs:
           gleam-version: ${{ env.GLEAM_VERSION }}
           rebar3-version: ${{ env.REBAR3_VERSION }}
 
-      # The rule package of the Dream standards. The branch release/0.1.0
-      # for now; when dream_standards is released, this becomes the
-      # version that is released.
+      # The ref of the rule package of the Dream standards, from the file
+      # that scripts/get-dream-standards.sh reads too, so that make check
+      # and this job use the same rules.
+      - name: Read the ref of the rule package
+        id: standards_ref
+        run: echo "ref=$(tr -d '[:space:]' < scripts/dream-standards-ref)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
           repository: TrustBound/dream_standards
-          ref: release/0.1.0
+          ref: ${{ steps.standards_ref.outputs.ref }}
           path: build/dream_standards
           persist-credentials: false
 

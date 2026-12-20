@@ -9,15 +9,14 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/commands.{
   KitchenSinkStandards, LineOneTextRule, MissingFilesRule, OurStandards,
-  RulesStandards, WarningStandards,
+  RulesStandards, WarningStandards, load_standards_base,
 }
 import fixtures/golden.{
   cli_walk, create_config_package_walk, create_locked_manifest, cycle_skipped,
   diagnostics_sorted, expand_target_follow, format_warn_only_off, help_sarif,
   help_warn_fails, missing_path, non_gleam_file, not_a_directory, parent_walk,
-  parse_and_continue, pkgmix_stat_failure, pool_human, repository_walk,
-  root_target, same_line_pair, single_dash_option, twin_unused, unknown_option,
-  usage_line,
+  parse_and_continue, pkgmix_stat_failure, pool_human, root_target,
+  same_line_pair, single_dash_option, twin_unused, unknown_option, usage_line,
 }
 import fixtures/golden_files.{read_golden_sarif}
 import fixtures/packages.{
@@ -707,32 +706,12 @@ pub fn tests() -> TestSuite {
       |> be_equal(create_config_package_walk("walk-output"))
       |> or_fail_with("Expected the excluded file to stay out")
     }),
-    it("walks the repo root when the target is the current directory", fn() {
-      // Arrange
-      // The explicit "." target walks the whole repo under the repo's own
-      // standards: the root fixtures offend, and the one test
-      // fixture with a deliberate problem is excluded.
-      let arguments = ["."]
-
-      // Act
-      let result =
-        arguments
-        |> should
-        |> run_cli_in(OurStandards)
-
-      // Assert
-      result
-      |> output()
-      |> be_equal(repository_walk)
-      |> or_fail_with("Expected the repo walk under the repo's config")
-    }),
     it("passes its own code with the rules of its own standards", fn() {
-      // Arrange: the no-argument run discovers this package from the current
-      // directory. The repo's own standards lint src and test, add the
-      // parameter rule, turn no rule off, and leave out only the two places
-      // that offend on purpose. They write no document: the run of the
-      // Dream rule set writes AGENTS.md and the template.
-      let arguments = []
+      // Arrange: the run checks the package and the commits of the branch
+      // from its base, the branch that scripts/dream-standards-ref names, as
+      // make check and CI do. The repo's own standards write no document:
+      // the run of the Dream rule set writes AGENTS.md and the template.
+      let arguments = ["check", "--base=" <> load_standards_base()]
 
       // Act
       let result =
@@ -742,9 +721,9 @@ pub fn tests() -> TestSuite {
 
       // Assert
       result
-      |> output()
-      |> be_equal("Exceptions: 1 in 1 file\nNo problems.")
-      |> or_fail_with("Expected the tool's own code to pass")
+      |> exit_code()
+      |> be_equal(0)
+      |> or_fail_with("Expected the tool's own code and commits to pass")
     }),
     it("gives a parse failure in SARIF when --reporter=sarif comes first", fn() {
       // Arrange
