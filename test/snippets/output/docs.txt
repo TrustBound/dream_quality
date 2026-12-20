@@ -1,0 +1,30 @@
+Docs.GuideContents, 1 error
+docs/guides/checkout.md: [Docs.GuideContents] this guide has no link to one of its own headings: add a list of contents with links to its sections
+
+Docs.GuideExample, 1 error
+docs/guides/returns.md: [Docs.GuideExample] this guide has no gleam code fence: show the code of the task in a gleam block
+
+Docs.LinkTarget, 1 error
+README.md:5:1: [Docs.LinkTarget] docs/guides/cart.md is not a file of the package: correct the link, or add the file
+
+Docs.LinkText, 1 error
+README.md:5:1: [Docs.LinkText] the text of this link is "click here", which does not name its target: write words that describe the target
+
+Docs.ReadmeExtraSection, 1 error
+README.md:13:1: [Docs.ReadmeExtraSection] ## Roadmap is not a section of the list: make it a ### group of a section of the list, or remove it
+
+Docs.ReadmeMissingSection, 1 error
+README.md: [Docs.ReadmeMissingSection] no ## heading is "License": add the section
+
+Docs.ReadmeSectionOrder, 1 error
+README.md:7:1: [Docs.ReadmeSectionOrder] ## Installation comes before ## Features, which the list puts first: move it after ## Features
+
+Docs.ReleaseNoteMissingSection, 1 error
+releases/release-1.0.0.md: [Docs.ReleaseNoteMissingSection] no ## heading is "Upgrading": add the section
+
+Files.NecessaryFiles, 2 errors
+CHANGELOG.md: [Files.NecessaryFiles] CHANGELOG.md is not in the package: add it
+LICENSE: [Files.NecessaryFiles] LICENSE is not in the package: add it
+
+Fixes: 1 problem with a safe fix: run fix.
+10 problems.

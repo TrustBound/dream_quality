@@ -1,0 +1,216 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "1.0.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": [
+            {
+              "id": "Exceptions.NoReason",
+              "shortDescription": {
+                "text": "A nolint comment gives its reason after --."
+              },
+              "fullDescription": {
+                "text": "A reviewer can only check an exception that says why the rule does not hold here."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "input": "each_file",
+                "settings": [],
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.UnknownRule",
+              "shortDescription": {
+                "text": "A nolint comment names a rule of the run."
+              },
+              "fullDescription": {
+                "text": "A comment with a misspelled rule name covers nothing, and the problem that it was meant for stays."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "input": "each_file",
+                "settings": [],
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Repeated",
+              "shortDescription": {
+                "text": "A nolint comment does not repeat another for the same rule and line."
+              },
+              "fullDescription": {
+                "text": "Two reasons for one exception leave a reviewer to guess which one is true."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "input": "each_file",
+                "settings": [],
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Exceptions.Unused",
+              "shortDescription": {
+                "text": "A nolint comment covers a problem of its rule."
+              },
+              "fullDescription": {
+                "text": "When the code changes and the problem goes away, a comment that stays would hide the next problem on that line."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {}
+              },
+              "properties": {
+                "input": "each_file",
+                "settings": [],
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Lint.NoNestedCase",
+              "shortDescription": {
+                "text": "Cases are nested at most `max_depth` levels deep."
+              },
+              "defaultConfiguration": {
+                "enabled": true,
+                "level": "error",
+                "parameters": {
+                  "max_depth": 1
+                }
+              },
+              "properties": {
+                "input": "each_file",
+                "settings": [
+                  {
+                    "name": "max_depth",
+                    "description": "The most levels of case inside one another.",
+                    "int": 1
+                  }
+                ],
+                "include": [],
+                "exclude": [],
+                "files": 1,
+                "microseconds": 0
+              }
+            },
+            {
+              "id": "Test.Line"
+            }
+          ]
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": true,
+          "ruleConfigurationOverrides": [
+            {
+              "descriptor": {
+                "id": "Test.Line",
+                "index": 5
+              },
+              "configuration": {
+                "enabled": false
+              }
+            }
+          ],
+          "toolExecutionNotifications": []
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "results": [],
+      "properties": {
+        "schemaVersion": 4,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "shownProblems": "new",
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          },
+          {
+            "rule": "Lint.NoNestedCase",
+            "problems": 0,
+            "clean": 1,
+            "whole": 1,
+            "percent": "100"
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [],
+        "rulesNotRun": [
+          "Test.Line"
+        ],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
+      }
+    }
+  ]
+}

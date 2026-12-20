@@ -1,0 +1,4 @@
+Tests.NoComparedBool, 1 error
+test/no_compared_bool_test.gleam:6:3: [Tests.NoComparedBool] be_true gets a comparison, so a failure shows only True or False: give the values to a matcher that compares them, and that shows both
+
+1 problem.

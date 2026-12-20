@@ -1,0 +1,5 @@
+Test.Message, 1 error
+  A reader of this code has to keep each level of the match in mind at the same time, and a named function with a name that says what the step does lets the reader skip the step and read the name instead, which is shorter, and which the tests can call on its own.
+build/test-cli-rep-long-why/src/a.gleam:1:1: [Test.Message] first
+
+1 problem.

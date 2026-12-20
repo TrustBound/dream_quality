@@ -1,0 +1,4 @@
+Imports.ForbiddenDevelopmentDependencies, 1 error
+gleam.toml:8:1: [Imports.ForbiddenDevelopmentDependencies] shop_checks must not be a development dependency of shop_money: remove it, and check shop_money with it from a project of its own
+
+1 problem.

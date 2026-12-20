@@ -1,0 +1,7 @@
+Test.Message, 2 errors. Why: Short whys help a reader.
+- build/test-cli-rep-agent-only/src/a.gleam:1:1: first
+  code: pub fn get_one() -> Int {
+- build/test-cli-rep-agent-only/src/b.gleam:1:1: first
+  code: pub fn get_one() -> Int {
+Not run: Test.Line. Only a part of the rules ran.
+Result: 2 problems, exit code 1.

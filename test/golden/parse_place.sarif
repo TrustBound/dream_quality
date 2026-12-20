@@ -1,0 +1,111 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "1.0.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": []
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "ruleConfigurationOverrides": [],
+          "toolExecutionNotifications": [
+            {
+              "level": "error",
+              "message": {
+                "text": "could not parse: unexpected end of file"
+              },
+              "locations": [
+                {
+                  "physicalLocation": {
+                    "artifactLocation": {
+                      "uri": "build/test-cli-parse-json/src/open.gleam"
+                    },
+                    "region": {
+                      "startLine": 3,
+                      "startColumn": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "properties": {
+        "schemaVersion": 4,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "shownProblems": "new",
+        "packageFolder": "",
+        "numbers": [
+          {
+            "rule": "Exceptions.NoReason",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          },
+          {
+            "rule": "Exceptions.UnknownRule",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          },
+          {
+            "rule": "Exceptions.Repeated",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          },
+          {
+            "rule": "Exceptions.Unused",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          },
+          {
+            "rule": "Lint.NoNestedCase",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          },
+          {
+            "rule": "Lint.NoErrorDiscard",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          },
+          {
+            "rule": "Naming.NoModulePrefix",
+            "problems": 0,
+            "clean": 0,
+            "whole": 0
+          }
+        ],
+        "numbered": false,
+        "start": {
+          "reason": "only check, and a full run of a package with a baseline, compare with the commit where the branch began"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+Tests.NoHiddenCode, 1 error
+test/shop/cart_test.gleam:5:3: [Tests.NoHiddenCode] this test uses shop/cart.to_hidden, which has @internal: test it through the public API
+
+1 problem.

@@ -1,0 +1,4 @@
+Naming.NoPropertyWithoutGet, 1 error
+src/no_property_without_get.gleam:6:1: [Naming.NoPropertyWithoutGet] cookie_name only reads the field name of a Cookie: name it get_cookie_name
+
+1 problem.

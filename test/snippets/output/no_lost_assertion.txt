@@ -1,0 +1,4 @@
+Tests.NoLostAssertion, 1 error
+test/no_lost_assertion_test.gleam:6:3: [Tests.NoLostAssertion] the result of this assertion is thrown away, so it can never fail the test: make it the last line of the test, and move the other check into a test of its own
+
+1 problem.

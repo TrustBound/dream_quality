@@ -1,0 +1,4 @@
+Api.SharedError, 1 error
+src/shop.gleam:8:1: [Api.SharedError] pay returns the error type shop.PayError, and no public function of the package gives errors.Problem: add a public function that maps the error to it
+
+1 problem.

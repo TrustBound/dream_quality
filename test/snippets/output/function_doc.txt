@@ -1,0 +1,4 @@
+Docs.FunctionDoc, 1 error
+src/function_doc.gleam:12:1: [Docs.FunctionDoc] the public function get_count has no doc comment: add one that says what it does and what it returns
+
+1 problem.

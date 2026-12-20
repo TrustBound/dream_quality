@@ -1,0 +1,4 @@
+Lint.NoKeptCapture, 1 error
+src/no_kept_capture.gleam:5:3: [Lint.NoKeptCapture] this capture is returned, so the caller gets a closure: return a value, or pass the capture straight to a function
+
+1 problem.

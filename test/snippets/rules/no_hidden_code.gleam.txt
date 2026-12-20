@@ -1,0 +1,6 @@
+import shop/cart
+
+/// Flagged: to_hidden has @internal. Test get_total.
+pub fn hidden_total_test() {
+  cart.to_hidden([1, 2])
+}

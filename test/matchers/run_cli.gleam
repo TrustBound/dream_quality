@@ -1,24 +1,26 @@
-//// A matcher that runs the CLI over the command line's arguments.
+//// A matcher step: runs the command in a new BEAM with the core rules of
+//// the tests.
 
-import dream_standards/cli.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
+import fixtures/commands.{type Printed, CoreStandards, run_in_vm}
 
-/// Run the CLI over the arguments and pass the outcome on: the exit code and
-/// the output, exactly as the process would produce them.
+/// Run the command in a new BEAM over the arguments with the core rules.
+/// The chain goes on with what it printed and its exit code.
 ///
 /// ## Example
 ///
 /// ```gleam
-/// ["fixtures/cli/clean.gleam"]
+/// ["--help"]
 /// |> should
 /// |> run_cli()
 /// |> exit_code()
 /// |> be_equal(0)
-/// |> or_fail_with("Expected a clean run to exit 0")
+/// |> or_fail_with("Expected the help to end the run with 0")
 /// ```
-pub fn run_cli(result: MatchResult(List(String))) -> MatchResult(CliOutcome) {
+pub fn run_cli(result: MatchResult(List(String))) -> MatchResult(Printed) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
-    MatchOk(args) -> MatchOk(cli.run(args))
+    MatchOk(arguments) ->
+      MatchOk(run_in_vm(arguments:, standards: CoreStandards))
   }
 }

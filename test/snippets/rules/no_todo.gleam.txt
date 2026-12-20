@@ -1,0 +1,9 @@
+/// Flagged: the function compiles, and it crashes when it runs.
+pub fn get_discount(total: Int) -> Int {
+  todo as "discounts"
+}
+
+/// Passes: the function is written.
+pub fn get_tax(total: Int) -> Int {
+  total / 5
+}

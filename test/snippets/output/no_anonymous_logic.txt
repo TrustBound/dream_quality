@@ -1,0 +1,5 @@
+Lint.NoAnonymousLogic, 2 errors
+src/no_anonymous_logic.gleam:6:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function
+src/no_anonymous_logic.gleam:11:17: [Lint.NoAnonymousLogic] the body of this anonymous function is not one call of a named function on plain values: move the body into a named function that takes each value that it needs as a parameter, and pass that function
+
+2 problems.

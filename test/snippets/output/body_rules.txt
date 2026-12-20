@@ -1,0 +1,13 @@
+Git.BlankLineAfterTitle, 1 error
+commit message:2:1: [Git.BlankLineAfterTitle] the line below the title is not empty: leave it empty
+
+Git.BodyLineLength, 1 error
+commit message:2:1: [Git.BodyLineLength] the line has 79 characters, and the most is 72: break it
+
+Git.BreakingChangeFooter, 1 error
+commit message:1:1: [Git.BreakingChangeFooter] the title has the mark ! and the message has no footer BREAKING CHANGE: write BREAKING CHANGE: and what breaks
+
+Git.RequiredFooter, 1 error
+commit message:1:1: [Git.RequiredFooter] the message has no footer Refs: write Refs: and its value in the last paragraph
+
+4 problems.

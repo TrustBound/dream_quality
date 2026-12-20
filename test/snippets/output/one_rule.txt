@@ -1,0 +1,4 @@
+Lint.NoNestedCase, 1 warning
+src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+
+1 problem. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was not written, because the run found a problem that it does not have. Each of them is a warning, which does not fail the run. To accept them, run baseline record with each rule: Lint.NoNestedCase.

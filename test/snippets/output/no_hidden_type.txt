@@ -1,0 +1,4 @@
+Api.NoHiddenType, 1 error
+src/shop.gleam:4:1: [Api.NoHiddenType] get_total shows the hidden type shop/internal/money.Money: declare the type in a public module, or keep the item out of the public API
+
+1 problem.

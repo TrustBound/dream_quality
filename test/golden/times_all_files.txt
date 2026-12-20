@@ -1,0 +1,10 @@
+Test.EveryModule, 1 error
+build/test-cli-times-all-files/src/a.gleam:1:1: [Test.EveryModule] seen: src/a.gleam, src/b.gleam
+
+Times:
+  Exceptions.NoReason: # ms, 1 file
+  Exceptions.UnknownRule: # ms, 1 file
+  Exceptions.Repeated: # ms, 1 file
+  Exceptions.Unused: # ms, 1 file
+  Test.EveryModule: # ms, 2 files
+1 problem.

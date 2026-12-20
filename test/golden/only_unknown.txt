@@ -1,0 +1,1 @@
+--only names an unknown rule: Test.Nope. The rules of the standards are Exceptions.NoReason, Exceptions.UnknownRule, Exceptions.Repeated, Exceptions.Unused, Test.Message, Test.Line, Test.Span

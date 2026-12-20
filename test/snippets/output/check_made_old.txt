@@ -1,0 +1,3 @@
+Off: Lint.NoPanic
+src/shop.gleam: the baseline has 1 line of Lint.NoNestedCase in fn get_price with no problem. This branch made it old: a full run removes it.
+No problems, but the check fails. standards_baseline/rules.jsonl is up to date.

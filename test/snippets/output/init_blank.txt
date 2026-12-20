@@ -1,0 +1,12 @@
+Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
+Each full run writes the rules into STANDARDS.md, between its two markers. Your own text around them stays.
+Each full run writes the rules for agents into AGENTS.md, between its two markers. Your own text around them stays.
+A full run with no problem outside the baseline writes it into standards_baseline. Commit that folder with your code.
+To accept the problems that a rule finds now, run: gleam run -m our_standards -- baseline record RULE
+For no baseline, remove the line set_baseline.
+
+No rule is on yet. Next:
+1. Pick rules from the list of all rules: https://hexdocs.pm/dream_quality/rules.html
+2. Add each one to the file with add_rule. The guide shows how: https://hexdocs.pm/dream_quality/choosing-rules.html
+3. Run the checks: gleam run -m our_standards
+Until you add a rule, the run says that no rule is on, and stops with exit code 2.

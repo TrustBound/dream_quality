@@ -1,0 +1,5 @@
+Imports.NoNeedlessQualification, 1 error
+src/no_needless_qualification.gleam:6:3: [Imports.NoNeedlessQualification] list.map clashes with no other name: add map to the import of gleam/list, and write map
+
+Fixes: 1 problem with a safe fix: run fix.
+1 problem.

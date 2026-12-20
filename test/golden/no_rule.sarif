@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "dream_quality",
+          "version": "1.0.0",
+          "informationUri": "https://github.com/TrustBound/dream_quality",
+          "rules": []
+        }
+      },
+      "invocations": [
+        {
+          "executionSuccessful": false,
+          "ruleConfigurationOverrides": [],
+          "toolExecutionNotifications": [
+            {
+              "level": "error",
+              "message": {
+                "text": "No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code."
+              },
+              "locations": []
+            }
+          ]
+        }
+      ],
+      "columnKind": "utf16CodeUnits",
+      "properties": {
+        "schemaVersion": 4,
+        "warnFails": false,
+        "quiet": false,
+        "timed": false,
+        "exceptionsListed": false,
+        "strict": false,
+        "shownProblems": "new",
+        "packageFolder": "",
+        "numbers": [],
+        "numbered": false,
+        "start": {
+          "reason": "this run made none"
+        },
+        "offRules": [],
+        "rulesNotRun": [],
+        "notes": [],
+        "exceptions": [],
+        "documents": [],
+        "recorded": [],
+        "oldProblems": [],
+        "gonePlaces": [],
+        "staleLines": []
+      }
+    }
+  ]
+}

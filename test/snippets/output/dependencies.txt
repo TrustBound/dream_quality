@@ -1,0 +1,10 @@
+Imports.AllowedDependencies, 1 error
+gleam.toml:7:1: [Imports.AllowedDependencies] shop_tax in [dependencies] is not on the list of allowed dependencies: remove it, or add it to the list of the rule
+
+Imports.NoGitDependency, 1 error
+gleam.toml:7:1: [Imports.NoGitDependency] shop_tax in [dependencies] has a Git address: a package on Hex depends only on Hex packages, so depend on a version from Hex
+
+Imports.NoPathDependency, 1 error
+gleam.toml:6:1: [Imports.NoPathDependency] shop_money in [dependencies] has a path: a package on Hex depends only on Hex packages, so depend on a version from Hex
+
+3 problems.

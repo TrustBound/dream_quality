@@ -1,0 +1,4 @@
+Modules.InternalFolders, 1 error
+src/shop/internal/codec.gleam:1:1: [Modules.InternalFolders] shop/internal/codec is directly in internal/: move it into the folder of its job, as shop/internal/<job>/codec
+
+1 problem.

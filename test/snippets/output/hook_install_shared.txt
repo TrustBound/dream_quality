@@ -1,0 +1,7 @@
+hook install wrote the hooks of the module our_standards, for the package at the root of the repository.
+core.hooksPath is shared. Other people can share that folder, so hook install wrote nothing there. Add each line at the end of the hook of its name, so that it runs after the other checks:
+pre-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+post-commit: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/post-commit"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+commit-msg: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/commit-msg"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+pre-push: dream_quality_hook="$(git rev-parse --path-format=absolute --git-common-dir)/dream_quality-hooks/pre-push"; [ ! -x "$dream_quality_hook" ] || "$dream_quality_hook" "$@" || exit 1
+The scripts are in .git/dream_quality-hooks/%2F. hook remove deletes them.

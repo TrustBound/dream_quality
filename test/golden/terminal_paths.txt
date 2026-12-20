@@ -1,0 +1,6 @@
+Test.Line, 3 errors
+build/test-cli-rep-paths/src/a b.gleam:1:1: [Test.Line] line
+build/test-cli-rep-paths/src/a b.gleam:1:1: [Test.Line] line
+build/test-cli-rep-paths/src/a"b.gleam:1:1: [Test.Line] line
+
+3 problems.

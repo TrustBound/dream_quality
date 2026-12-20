@@ -1,0 +1,4 @@
+Lint.NoAssert, 1 error
+src/no_assert.gleam:3:3: [Lint.NoAssert] assert crashes when the condition is false: return a Result
+
+1 problem.

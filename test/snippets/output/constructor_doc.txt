@@ -1,0 +1,4 @@
+Docs.ConstructorDoc, 1 error
+src/constructor_doc.gleam:4:1: [Docs.ConstructorDoc] the constructor Paid has no doc comment: add one that says when it is used
+
+1 problem.

@@ -1,0 +1,7 @@
+import shop/cart
+import shop/internal/codec/price
+
+/// Flagged: the test reaches past the public API.
+pub fn adds_tax_test() -> Bool {
+  cart.get_total([price.decode(100)]) == 120
+}

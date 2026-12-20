@@ -1,0 +1,78 @@
+name: Standards
+
+# Checks the standards of a pull request with the Dream rule set, and keeps
+# the result as a SARIF log. The workflow "Standards report" shows it on the
+# pull request. This job can only read, so the code of a pull request can
+# change nothing.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+env:
+  HEXPM_READ_API_KEY: ${{ secrets.HEX_READ_API_KEY }}
+  OTP_VERSION: "28"
+  GLEAM_VERSION: "1.19.2"
+  REBAR3_VERSION: "3"
+
+jobs:
+  check:
+    name: Check the standards
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # The whole history, to find the commit where the branch began, and
+      # the last commit of the branch, so that the lines are right.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
+          rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      # The ref of the rule package of the Dream standards, from the file
+      # that scripts/get-dream-standards.sh reads too, so that make check
+      # and this job use the same rules.
+      - name: Read the ref of the rule package
+        id: standards_ref
+        run: echo "ref=$(tr -d '[:space:]' < scripts/dream-standards-ref)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: TrustBound/dream_standards
+          ref: ${{ steps.standards_ref.outputs.ref }}
+          path: build/dream_standards
+          persist-credentials: false
+
+      # The script asks for no network, so the packages of both checkouts
+      # are downloaded here, where the network is open.
+      - name: Download the packages
+        run: |
+          gleam deps download
+          cd build/dream_standards && gleam deps download
+
+      # The names of the branch and of its base come from the person who
+      # opened the pull request, so they go in variables and never into the
+      # script. --base compares with the branch that the pull request goes
+      # into, such as main or release/1.0.0.
+      - name: Check the standards
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mkdir -p build
+          jq '.pull_request | {title, body}' "$GITHUB_EVENT_PATH" > build/pull_request.json
+          sh scripts/check-dream-standards.sh build/dream_standards check --pull-request="$PWD/build/pull_request.json" --branch="$HEAD_REF" --base="$BASE_REF" --save-result="$PWD/build/standards.sarif"
+
+      - name: Keep the result for the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: standards
+          path: build/standards.sarif
+          if-no-files-found: ignore

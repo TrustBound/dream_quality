@@ -1,0 +1,4 @@
+Lint.NoNestedCase, 1 error
+src/nested_case.gleam:5:7: [Lint.NoNestedCase] case nested inside case, factor it into a helper
+
+1 problem.

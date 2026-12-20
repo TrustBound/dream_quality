@@ -1,7 +1,7 @@
 //// A matcher that reads the exit code off a CLI outcome.
 
-import dream_standards/cli.{type CliOutcome}
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
+import fixtures/commands.{type Printed}
 
 /// Pass on the run's process exit code.
 ///
@@ -15,7 +15,7 @@ import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
 /// |> be_equal(2)
 /// |> or_fail_with("Expected a diagnostic to exit 2")
 /// ```
-pub fn exit_code(result: MatchResult(CliOutcome)) -> MatchResult(Int) {
+pub fn exit_code(result: MatchResult(Printed)) -> MatchResult(Int) {
   case result {
     MatchFailed(failure) -> MatchFailed(failure)
     MatchOk(outcome) -> MatchOk(outcome.exit_code)

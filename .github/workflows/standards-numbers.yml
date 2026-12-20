@@ -1,0 +1,129 @@
+name: Standards numbers
+
+# Saves the numbers of each rule for each commit of main on the branch
+# standards-reports: history.jsonl, one line for each commit, and the page
+# README.md. The half that runs the code can only read. The half that can
+# write runs no code of the project: it copies two files.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: standards-reports
+  cancel-in-progress: false
+
+env:
+  HEXPM_READ_API_KEY: ${{ secrets.HEX_READ_API_KEY }}
+  OTP_VERSION: "28"
+  GLEAM_VERSION: "1.19.2"
+  REBAR3_VERSION: "3"
+
+jobs:
+  measure:
+    name: Measure each commit that has no line
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
+          rebar3-version: ${{ env.REBAR3_VERSION }}
+
+      # With no branch yet, or a last line that main does not have, the job
+      # measures only the newest commit. A commit that does not build gets
+      # a line with no rule, and the next commit is compared with the last
+      # one that was measured.
+      - name: Measure
+        env:
+          NUMBERS: ${{ runner.temp }}/numbers
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          mkdir -p "$NUMBERS"
+          if git ls-remote --exit-code --heads origin standards-reports > /dev/null; then
+            git fetch -q origin standards-reports
+            git show FETCH_HEAD:history.jsonl > "$NUMBERS/history.jsonl"
+            git show FETCH_HEAD:README.md > "$NUMBERS/README.md"
+          fi
+          last=$(tail -n 1 "$NUMBERS/history.jsonl" 2> /dev/null | jq -r '.commit // empty' || true)
+          if [ -n "$last" ] && git merge-base --is-ancestor "$last" "$GITHUB_SHA" 2> /dev/null; then
+            commits=$(git rev-list --first-parent --reverse "$last..$GITHUB_SHA")
+          else
+            commits=$GITHUB_SHA
+          fi
+          for commit in $commits; do
+            git checkout -q "$commit"
+            if gleam build > /dev/null 2>&1; then
+              gleam run -m our_standards -- numbers "$NUMBERS" --branch="$BRANCH"
+            else
+              printf '{"report":1,"commit":"%s","date":"%s","rules":{}}\n' "$commit" "$(git log -1 --format=%cs "$commit")" >> "$NUMBERS/history.jsonl"
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: numbers
+          path: |
+            ${{ runner.temp }}/numbers/README.md
+            ${{ runner.temp }}/numbers/history.jsonl
+
+  save:
+    name: Save the numbers
+    needs: measure
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: numbers
+          path: ${{ runner.temp }}/numbers
+
+      # A refused push is tried three times. When a newer job already
+      # saved this commit, or more lines, nothing is lost and the job ends
+      # well, and an older job never writes over a newer history.
+      - name: Commit and push
+        env:
+          NUMBERS: ${{ runner.temp }}/numbers
+        run: |
+          if git ls-remote --exit-code --heads origin standards-reports > /dev/null; then
+            git fetch -q origin standards-reports
+            git checkout -q -B standards-reports FETCH_HEAD
+          else
+            git checkout -q --orphan standards-reports
+            git rm -rqf --ignore-unmatch .
+          fi
+          # The history of the branch must be the start of the new history.
+          # If not, a newer job saved lines that this job did not see.
+          if [ -f history.jsonl ] && ! head -c "$(wc -c < history.jsonl)" "$NUMBERS/history.jsonl" | cmp -s - history.jsonl; then
+            echo "A newer job already saved more lines, so this job saves nothing."
+            exit 0
+          fi
+          cp "$NUMBERS/README.md" "$NUMBERS/history.jsonl" .
+          git add README.md history.jsonl
+          if git diff --cached --quiet; then
+            echo "The numbers did not change."
+            exit 0
+          fi
+          git -c user.name=standards -c user.email=standards@users.noreply.github.com commit -qm "Numbers of $GITHUB_SHA"
+          for attempt in 1 2 3; do
+            if git push -q origin HEAD:refs/heads/standards-reports; then
+              exit 0
+            fi
+            git fetch -q origin standards-reports || true
+            if git show FETCH_HEAD:history.jsonl 2> /dev/null | grep -q "\"commit\":\"$GITHUB_SHA\""; then
+              echo "A newer job already saved the numbers of $GITHUB_SHA."
+              exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          echo "::error::The push to standards-reports was refused three times. A rule that protects the branch standards-reports, or a job with no right to write, stops it."
+          exit 1
