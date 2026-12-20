@@ -40,7 +40,7 @@ pub fn find_misread_values() -> List(String) {
       "/scripts/dream-standards-ref\")",
     ),
     find_present_text("scripts/get-dream-standards.sh", "base-branch"),
-    flat_map(read_paths, find_present_text(_, "origin/" <> base)),
+    flat_map(read_paths, find_base_names(_, base:)),
     flat_map(read_paths, find_present_text(_, "ref: " <> ref)),
   ])
 }
@@ -79,6 +79,33 @@ fn format_line_problem(
   source source: String,
 ) -> String {
   path <> ": the base is not read from " <> source <> ": " <> trim(line)
+}
+
+/// Each line of `path` that names `origin/<base>`, other than the fetch of
+/// main by the release preflight.
+fn find_base_names(path: String, base base: String) -> List(String) {
+  load_text(path)
+  |> split("\n")
+  |> filter(contains(_, "origin/" <> base))
+  |> filter(is_not_main_fetch(_, path:))
+  |> map(format_name_problem(_, path:, base:))
+}
+
+/// The release preflight of publish.yml fetches main, because a tag must be
+/// on main. That line names main whatever the base is, so it gives no base.
+fn is_not_main_fetch(line: String, path path: String) -> Bool {
+  #(path, trim(line)) != #(".github/workflows/publish.yml", main_fetch)
+}
+
+const main_fetch =
+  "git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main"
+
+fn format_name_problem(
+  line: String,
+  path path: String,
+  base base: String,
+) -> String {
+  path <> ": names origin/" <> base <> ": " <> trim(line)
 }
 
 fn find_missing_text(path: String, text: String) -> List(String) {
