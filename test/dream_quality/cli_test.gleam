@@ -1054,7 +1054,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> end_with(
-          "\nTest.LineOne, 1 error\nREADME.md:1:1: [Test.LineOne] line of README.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 7 problems.",
+          "\nTest.LineOne, 1 error\nREADME.md:1:1: [Test.LineOne] line of README.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 6 problems.",
         )
         |> or_fail_with("Expected the path of the text with no ./")
       },
@@ -1075,7 +1075,7 @@ pub fn tests() -> TestSuite {
         result
         |> output()
         |> end_with(
-          "\nTest.Missing, 1 error\nNO_SUCH_FILE.md: [Test.Missing] no NO_SUCH_FILE.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 7 problems.",
+          "\nTest.Missing, 1 error\nNO_SUCH_FILE.md: [Test.Missing] no NO_SUCH_FILE.md\n\nThe run stopped with 2 diagnostics, so it is not complete. In the part that it checked: 6 problems.",
         )
         |> or_fail_with("Expected the path of the missing file with no ./")
       },

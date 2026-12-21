@@ -103,7 +103,7 @@ These rows are 5 of the 88 optional rules, in 12 groups. [The list of all rules]
 
 This team tries one optional rule, as a warning. No other rule checks the code.
 
-### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/init/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/init/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/docs/guides/choosing-rules.md#start-with-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
@@ -133,7 +133,7 @@ This is the file that `init` writes in `dev/our_standards.gleam` (see [Installat
 
 Put this file in `src/price.gleam`:
 
-### The code that the rule checks <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/price.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/guides/choosing-rules.md#the-code-that-the-rule-checks-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### The code that the rule checks <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/price.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/docs/guides/choosing-rules.md#the-code-that-the-rule-checks-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```gleam
 pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
@@ -154,7 +154,7 @@ pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
 
 `max_depth: 2` allows a `case` inside a `case`. The third `case`, on line 6, is one level too deep.
 
-### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### What you see when the rule finds something <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/docs/guides/choosing-rules.md#a-report-of-one-rule-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
 Lint.NoNestedCase, 1 warning
@@ -165,7 +165,7 @@ src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it int
 
 The first line names the rule, the count and the severity. Then each problem has one line: the file, the line, the column, the rule and what to do. The last line gives the count. This rule is a warning, so the command exits with code 0 and your CI still passes. The baseline records warnings too, so a warning that it does not have keeps the baseline from being written, and the last line says how to accept it with `baseline record`. See [the baseline guide](docs/guides/baseline.md#start-a-baseline).
 
-### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### What you see when it finds nothing <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/docs/guides/choosing-rules.md#a-report-with-nothing-to-fix-"><img align="right" alt="Guide: Choose the rules of your team" title="Guide: Choose the rules of your team" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
 No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
@@ -175,7 +175,7 @@ No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline
 
 The Fix column of [the list of all rules](docs/rules.md) names the rules that `fix` repairs by itself: `Safe` or `Unsafe`. `Imports.NoNeedlessQualification` is one. Say that `src/shop.gleam` writes `price.get_price()` on line 4, and no other name of the file is `get_price`. Its fix adds `get_price` to `import shop/price`, and writes `get_price()`.
 
-### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/guides/configuration.md#make-the-fixes-"><img align="right" alt="Guide: Configuration and the command line" title="Guide: Configuration and the command line" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### Make the fixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/fix.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/docs/guides/configuration.md#make-the-fixes-"><img align="right" alt="Guide: Configuration and the command line" title="Guide: Configuration and the command line" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```bash
 gleam run -m our_standards -- fix
@@ -183,7 +183,7 @@ gleam run -m our_standards -- fix
 
 `fix` makes the fixes in a copy of the package first, and writes them only when the copy passes each proof:
 
-### What fix says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/fix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/docs/guides/configuration.md#what-fix-says-"><img align="right" alt="Guide: Configuration and the command line" title="Guide: Configuration and the command line" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+### What fix says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/fix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/docs/guides/configuration.md#what-fix-says-"><img align="right" alt="Guide: Configuration and the command line" title="Guide: Configuration and the command line" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
 
 ```text
 Fixed 1 problem in 1 file:

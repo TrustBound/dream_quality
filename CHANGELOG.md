@@ -5,6 +5,13 @@ This file records each notable change to Dream Quality.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - Unreleased
+
+### Fixed
+
+- Keep the original filesystem failure when an unreadable target has no enclosing package. In a package the file walk still retries the target and reports its path and reason.
+- Verify the empty output of the lines reporter and include the Erlang entry point in the coverage gate.
+
 ## [1.0.0] - 2026-12-20
 
 ### Changed

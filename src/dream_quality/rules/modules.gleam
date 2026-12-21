@@ -116,7 +116,7 @@ pub type InternalCallers {
 /// section line, is between two definitions, or when two definitions share
 /// a line.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/part_order.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/part_order.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{
@@ -156,7 +156,7 @@ pub fn part_order(order order: List(FilePart)) -> Rule {
 /// modules. The main module of the package, such as `app` with the folder
 /// `app/`, gets no report.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{no_module_and_folder}
@@ -195,7 +195,7 @@ pub fn no_module_and_folder() -> Rule {
 /// problem on `gleam.toml` that names the modules and the patterns, and reports
 /// nothing else for those modules.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{internal_folders}
@@ -254,7 +254,7 @@ pub fn internal_folders() -> Rule {
 /// so a name in a string or a comment counts as a use: that can hide a
 /// report, never make a wrong one.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{
@@ -289,7 +289,7 @@ pub fn no_internal_attribute(allow allow: InternalAllowance) -> Rule {
 ///
 /// Returns the rule with the setting.
 ///
-/// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, type RuleProblem}
@@ -320,7 +320,7 @@ pub fn set_internal_allowance(rule: Rule, allow: InternalAllowance) -> Rule {
 /// Returns the allowance that the rule was made with, or the last that
 /// `set_internal_allowance` set.
 ///
-/// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Forbid each @internal <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_internal.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, type RuleProblem}
@@ -352,7 +352,7 @@ pub fn get_internal_allowance(
 /// reports an item that can move to a hidden module, and an item that only
 /// tests use.
 ///
-/// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, type RuleProblem}
@@ -385,7 +385,7 @@ pub fn set_internal_callers(rule: Rule, callers: InternalCallers) -> Rule {
 /// Returns `AnyPackage` for a rule that `set_internal_callers` never
 /// changed.
 ///
-/// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Own package only <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/internal_callers.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, type RuleProblem}
@@ -430,7 +430,7 @@ pub fn get_internal_callers(
 /// There is no fix when the import holds the name under another name, or
 /// when the import holds a comment.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/modules.{no_needless_qualification}
@@ -458,7 +458,7 @@ pub fn no_needless_qualification() -> Rule {
 /// of parts, as `*/internal/**`. Give the rule an include to say which
 /// files it checks, as the tests.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/forbidden_imports.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/forbidden_imports.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{set_include}
@@ -490,7 +490,7 @@ pub fn forbidden_imports(modules modules: List(String)) -> Rule {
 /// the package. The rule reads no file. It gets the paths of the package,
 /// and reports each missing path as a problem of the whole file.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{

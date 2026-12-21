@@ -25,7 +25,7 @@ A rule reads the syntax tree that the package glance gives, so add it to your pa
 
 1. Put this module in your package, for example as `dev/team/long_function_name.gleam`.
 
-### A rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A rule of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/team/long_function_name.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -100,7 +100,7 @@ The second rule reports a module under `src` with no test module under `test`. O
 
 1. Put this module next to the first one.
 
-### A rule that sees all files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A rule that sees all files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/all_files_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -166,7 +166,7 @@ The third rule reports a field named `total` with the type `Float`. It also says
 
 1. Put this module next to the others.
 
-### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Write a rule of your team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/no_float_total.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -248,7 +248,7 @@ The path of an example decides its module name and its kind, as for a file of th
 
 A finding can carry a fix: a title, a safety, and the edits of the source. Each edit puts a text in place of the bytes of a span of the file at its path. An empty span inserts the text. The command `fix` makes the fix, as [Fix problems](configuration.md#fix-problems) shows.
 
-### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A finding with a fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/fix/count_cents.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -282,7 +282,7 @@ An edit can change another file than the file of the finding, such as the module
 
 A rule of messages reads the text that Git and the pull request give, not the files. Its check is `OnMessages(kinds, find)`. The function `find` gets one `Message` and the `Settings` of the rule, and returns one `MessageFinding` for each problem.
 
-### A rule of the branch name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A rule of the branch name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/branch_name_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -366,7 +366,7 @@ A history that a shallow clone cut stops the run with exit code 2, because the r
 
 Some rules of a team need a reader: no tool can prove that a comment is true. Such a rule is an item of the checklist. Its check is `ByReader(steps, good, fix)`: what the reader does, what they find when the code is right, and what to do if not. A person or an agent does the steps, and says that they did them.
 
-### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An item of the checklist <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/reader_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{
@@ -449,7 +449,7 @@ The syntax tree has only the types that the code writes. A rule that must know a
 
 1. Put this module next to the others.
 
-### A rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A rule that reads types <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/typed_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{

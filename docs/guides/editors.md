@@ -13,7 +13,7 @@ This guide puts the problems of a run in the list of your editor, so you can go 
 
 The terminal reporter gives each problem on one line: the file from the package root, the line, the column, the rule in brackets and the message. Other lines name a rule and its count, or give the total.
 
-### A report of one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A report of one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoNestedCase, 1 warning
@@ -41,7 +41,7 @@ Run `:make` from the package root, where `gleam.toml` is. The paths of the lines
 
 To check only the files that differ from the base branch, as you work on a branch, use the word `changed`:
 
-### Check the changed files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check the changed files <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/changed.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```bash
 gleam run -m our_standards -- changed

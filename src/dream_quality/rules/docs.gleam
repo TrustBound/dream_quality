@@ -73,7 +73,7 @@ type DocFile {
 /// Returns the rule. It has no setting. It checks every module in `src`,
 /// also a hidden one.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/module_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/module_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{module_doc}
@@ -103,7 +103,7 @@ pub fn module_doc() -> Rule {
 /// each `@target` has one place in the docs, so one doc comment for its name is
 /// enough.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{function_doc}
@@ -134,7 +134,7 @@ pub fn function_doc() -> Rule {
 /// modules under `<package>/internal/` when it has no such line, and a type
 /// with `@internal`, which is not in the docs.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{type_doc}
@@ -167,7 +167,7 @@ pub fn type_doc() -> Rule {
 /// type with `@internal`, which is not in the docs. A doc comment on a field
 /// does not count for the constructor.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{constructor_doc}
@@ -199,7 +199,7 @@ pub fn constructor_doc() -> Rule {
 /// with `@internal`, which is not in the docs. One doc comment for the name of
 /// a constant with a definition for each `@target` is enough.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{constant_doc}
@@ -232,7 +232,7 @@ pub fn constant_doc() -> Rule {
 /// with `@internal`, which is not in the docs. One example for the name of a
 /// function with a definition for each `@target` is enough.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{function_example}
@@ -262,7 +262,7 @@ pub fn function_example() -> Rule {
 /// Returns the rule. It has no setting. It reads each Markdown file of the
 /// package. Leave out a file with `set_exclude`.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -310,7 +310,7 @@ pub fn fence_language() -> Rule {
 /// Returns the rule with the setting `sections`: the names of the
 /// sections, in their order. The README is `README.md` at the root.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -359,7 +359,7 @@ pub fn readme_missing_section(sections: List(String)) -> Rule {
 /// Returns the rule with the setting `sections`, as for
 /// `readme_missing_section`.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -413,7 +413,7 @@ pub fn readme_extra_section(sections: List(String)) -> Rule {
 /// Returns the rule with the setting `sections`, as for
 /// `readme_missing_section`.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -461,7 +461,7 @@ pub fn readme_section_order(sections: List(String)) -> Rule {
 ///
 /// Returns the rule with the setting `sections`.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -509,7 +509,7 @@ pub fn release_note_missing_section(sections: List(String)) -> Rule {
 /// Returns the rule with the setting `texts`: the texts that name no
 /// target.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -558,7 +558,7 @@ pub fn link_text(texts: List(String)) -> Rule {
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -605,7 +605,7 @@ pub fn link_target() -> Rule {
 /// Returns the rule. Give the paths of the guides, such as
 /// `docs/guides/*.md`.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{
@@ -660,7 +660,7 @@ pub fn guide_example(paths: List(String)) -> Rule {
 /// Returns the rule. Give the paths of the guides, such as
 /// `docs/guides/*.md`.
 ///
-/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of a README <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/docs.{

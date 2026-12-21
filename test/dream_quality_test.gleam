@@ -100,9 +100,7 @@ import dream_quality/types_check_test
 import dream_quality/types_run_test
 import dream_quality/types_test
 import dream_quality/valid_rules_test
-import dream_test/coverage.{
-  exclude_with_reason, json_path, minimum_percent, show_missing,
-}
+import dream_test/coverage.{json_path, minimum_percent, show_missing}
 import dream_test/parallel.{ParallelConfig}
 import dream_test/reporters/bdd
 import dream_test/reporters/progress
@@ -234,10 +232,6 @@ pub fn main() {
   |> results_reporters([bdd.new()])
   |> runner.coverage(
     coverage.new()
-    |> exclude_with_reason(
-      pattern: "src/dream_quality_main.erl",
-      reason: "the process entrypoint halts the BEAM with the run's exit code, so the test suite cannot call it",
-    )
     |> show_missing()
     |> minimum_percent(100.0)
     |> json_path("build/coverage/coverage.json"),

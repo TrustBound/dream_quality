@@ -98,7 +98,7 @@ type SourceLine {
 /// An assertion is lost when a line follows it in the same block, or when
 /// `let _` takes it. A lost assertion can never fail the test.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_lost_assertion.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_lost_assertion.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/tests.{no_lost_assertion}
@@ -130,7 +130,7 @@ pub fn no_lost_assertion(assertions assertions: List(String)) -> Rule {
 /// reports `a == b |> should |> be_true`: on failure, the test shows only
 /// `False`. A function that gives a `Bool` gets no report.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_compared_bool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_compared_bool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/tests.{no_compared_bool}
@@ -166,7 +166,7 @@ pub fn no_compared_bool(
 /// module, as `my_test/types.MatchResult`. The rule reports each matcher
 /// of a file after the first one.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/one_matcher_per_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/one_matcher_per_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/tests.{one_matcher_per_file}
@@ -205,7 +205,7 @@ pub fn one_matcher_per_file(type_name type_name: String) -> Rule {
 /// file. A function with `@internal` is not in the docs, so it does not count
 /// as a public function.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/tests.{test_file_for_module}
@@ -255,7 +255,7 @@ pub fn test_file_for_module() -> Rule {
 /// because the name may not be the module. A test file that must use hidden
 /// code goes in the exclude of the rule.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_hidden_code.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_hidden_code.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/tests.{no_hidden_code}
@@ -299,7 +299,7 @@ pub fn no_hidden_code() -> Rule {
 /// `set_joined_sections` allows one line for both. It has no fix: the tool
 /// cannot know where one section ends.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/arrange_act_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/arrange_act_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/tests.{arrange_act_assert, set_optional_sections}
@@ -339,7 +339,7 @@ pub fn arrange_act_assert(
 /// the line, it has it one time and in its place in the order. A word that
 /// is not one of the `sections` changes nothing.
 ///
-/// ### A test with nothing to arrange <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/optional_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A test with nothing to arrange <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/optional_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -368,7 +368,7 @@ pub fn set_optional_sections(rule: Rule, words: List(String)) -> Rule {
 ///
 /// Returns the words that `set_optional_sections` set, or `[]`.
 ///
-/// ### Read the optional sections <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/optional_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the optional sections <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/optional_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -404,7 +404,7 @@ pub fn get_optional_sections(rule: Rule) -> List(String) {
 /// nothing. The default is `[]`: no line is shared, so the call that a
 /// test checks and its assertion are statements apart.
 ///
-/// ### A team that acts and asserts in one pipe <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/joined_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A team that acts and asserts in one pipe <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/joined_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -433,7 +433,7 @@ pub fn set_joined_sections(rule: Rule, words: List(String)) -> Rule {
 ///
 /// Returns the words that `set_joined_sections` set, or `[]`.
 ///
-/// ### Read the joined sections <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/joined_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the joined sections <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/joined_sections.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}

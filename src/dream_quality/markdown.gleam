@@ -210,7 +210,7 @@ const block_tags = [
 /// comment inside a fence, indented code or an HTML block are no blocks of
 /// their own. A fence inside a quote or a list item is a `Fence`.
 ///
-/// ### Find the fences with no language <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/markdown_fences.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Find the fences with no language <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/markdown_fences.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/markdown.{type Block, Fence, parse_markdown}
@@ -259,7 +259,7 @@ pub fn parse_markdown(text: String) -> List(Block) {
 /// Returns each link, image and HTML link, in order, also an image inside a
 /// link. A link in a code span or in an HTML comment is no link.
 ///
-/// ### Read the targets of a line <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/markdown_links.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the targets of a line <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/markdown_links.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/markdown.{
@@ -294,7 +294,7 @@ pub fn parse_links(text: String) -> List(Link) {
 /// Returns each link with its line, in order. A reference link with no
 /// definition is no link.
 ///
-/// ### Read the links of a guide <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/markdown_block_links.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the links of a guide <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/markdown_block_links.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/markdown.{
@@ -340,7 +340,7 @@ pub fn get_block_links(blocks: List(Block)) -> List(#(Link, Int)) {
 /// Returns the text, such as `License` for
 /// `License <a href="x"><img src="y"></a>`.
 ///
-/// ### Read the name of a heading <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/markdown_plain_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read the name of a heading <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/markdown_plain_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/markdown.{get_plain_text}
