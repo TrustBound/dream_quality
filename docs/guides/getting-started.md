@@ -30,13 +30,13 @@ The first build prints `Deprecated value used` warnings from glexer and glance, 
 
 ## A blank start
 
-### Type this in the folder of the package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/init_blank.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Type this in the folder of the package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/init_blank.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m dream_quality -- init
 ```
 
-### What init says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/init_blank.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What init says <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/init_blank.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
@@ -57,7 +57,7 @@ Until you add a rule, the run says that no rule is on, and stops with exit code 
 
 A **full run** is `gleam run -m our_standards` with no word such as `check`, `changed` or `fix`, no path and no `--only`. It checks the whole package, and it is the only run that writes the files of the standards: `STANDARDS.md`, `AGENTS.md` and the baseline. The other runs check, and write nothing.
 
-### The file that init writes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/init/blank.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The file that init writes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/init/blank.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/command.{run_command_line}
@@ -83,13 +83,13 @@ pub fn create_shop_standards() -> Standards {
 
 `set_baseline` turns the baseline on. Each problem fails the run until you repair it or accept the problems of its rule with `baseline record`, and the first full run with no new problem writes the folder `standards_baseline`. To start, read [Baseline](baseline.md#start-a-baseline).
 
-### Run it <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/run.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run it <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/run.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards
 ```
 
-### The run with no rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The run with no rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 No rule that checks the code is on, so nothing was checked: the four rules of the exceptions only check the nolint comments for other rules. Add a rule to your standards with add_rule, such as add_rule(no_nested_case(max_depth: 1)) from dream_quality/rules/code.
@@ -101,7 +101,7 @@ The run stops with exit code 2 until you add a rule, so CI cannot pass with no c
 
 A rule package is a Gleam package that gives a list of rules. A team writes one to use the same rules in each of its packages. To write one, read [Make a rule package](rule-packages.md). Here, the team uses the package `shop_standards`.
 
-### Add the rule package, then start from it <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/init_package.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Add the rule package, then start from it <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/init_package.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam add --dev dream_quality shop_standards
@@ -110,7 +110,7 @@ gleam run -m dream_quality -- init --package=shop_standards
 
 `init` reads the source of the package to find its function that gives the rule package. It finds the source through `manifest.toml`, so add the package first.
 
-### What init says for a rule package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/init_package.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What init says for a rule package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/init_package.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
@@ -128,7 +128,7 @@ All rules of shop_standards are on. Next:
 Each run shows what you changed.
 ```
 
-### The file that init writes for a rule package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/init/package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The file that init writes for a rule package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/init/package.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/command.{run_command_line}
@@ -152,13 +152,13 @@ pub fn create_shop_standards() -> Standards {
 }
 ```
 
-### Run the rules of the package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/run.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run the rules of the package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/run.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards
 ```
 
-### The run of a new package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/package_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The run of a new package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/package_run.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
@@ -168,7 +168,7 @@ No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline
 
 Nothing in a rule package is locked. Your team can change each rule, or turn it off. Give `set_rule` your form of the rule: it takes the place of the rule with the same name.
 
-### The file with two changes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/init/package_changed.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The file with two changes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/init/package_changed.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
@@ -193,7 +193,7 @@ pub fn create_shop_standards() -> Standards {
 }
 ```
 
-### The run shows what the team changed <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/package_changed.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The run shows what the team changed <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/package_changed.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Changed: Lint.NoNestedCase (severity: error -> warn)
@@ -207,7 +207,7 @@ The `Changed:` line names each rule of a package that your file changed, with ea
 
 Some teams keep the standards out of the package. For example, a package cannot have a development dependency on a rule package that itself depends on the package. Then make a project for the standards in a folder of the package, and point it at the package with `--root`.
 
-### Start the standards of the folder above <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/init_root.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start the standards of the folder above <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/init_root.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 cd shop
@@ -217,7 +217,7 @@ gleam add --dev dream_quality
 gleam run -m dream_quality -- init --root=..
 ```
 
-### What init says for another root <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/init_root.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### What init says for another root <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/init_root.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Wrote dev/our_standards.gleam, STANDARDS.md and AGENTS.md.
@@ -235,7 +235,7 @@ No rule is on yet. Next:
 Until you add a rule, the run says that no rule is on, and stops with exit code 2.
 ```
 
-### The file that init writes for another root <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/init/root.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The file that init writes for another root <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/init/root.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/command.{run_command_line}

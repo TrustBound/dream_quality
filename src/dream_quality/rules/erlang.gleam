@@ -39,7 +39,7 @@ const capitals = [
 /// stops at the first sigil or triple-quoted string of a file, because
 /// their text can hold any character.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_anonymous_fun.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_anonymous_fun.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/erlang.{no_anonymous_fun}

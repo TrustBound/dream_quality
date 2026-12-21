@@ -5,7 +5,7 @@
 //// program gives a reporter and the result of `run_standards` to
 //// `format_result`.
 ////
-//// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
 //// import dream_quality/reporter.{type Reporter, create_reporter}
@@ -45,7 +45,7 @@ pub opaque type Reporter {
 /// or `sarif`, which the tool has. A run with a reporter of a wrong or second
 /// name stops with exit code 2.
 ///
-/// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write a reporter of your own <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/count_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/reporter.{type Reporter, create_reporter}
@@ -77,7 +77,7 @@ pub fn create_reporter(
 ///
 /// Returns the name that `create_reporter` gave it.
 ///
-/// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{Problem}
@@ -119,7 +119,7 @@ pub fn get_name(reporter: Reporter) -> String {
 ///
 /// Returns the text that the command prints for this result.
 ///
-/// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Try a reporter on a result <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/try_reporter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{Problem}
@@ -163,7 +163,7 @@ pub fn format_result(reporter: Reporter, run: RunResult) -> String {
 /// Returns the reporter. Give it to `format_result` with the result of
 /// `run_standards` to get the text that the command prints.
 ///
-/// ### Print the report and go on <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/print_report.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Print the report and go on <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/print_report.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/command.{run_standards}
@@ -189,7 +189,7 @@ pub fn create_terminal_reporter() -> Reporter {
 ///
 /// Returns the reporter. `--reporter=agent` chooses it in the command.
 ///
-/// ### Give the report to an agent <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/agent_report.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give the report to an agent <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/agent_report.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/command.{run_standards}
@@ -211,7 +211,7 @@ pub fn create_agent_reporter() -> Reporter {
 ///
 /// Returns the reporter. `--reporter=sarif` chooses it in the command.
 ///
-/// ### Write the SARIF log to a file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/sarif_log.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Write the SARIF log to a file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/sarif_log.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/command.{run_standards}
@@ -242,7 +242,7 @@ pub fn create_sarif_reporter() -> Reporter {
 ///
 /// Returns the reporter. `--reporter=github` chooses it in the command.
 ///
-/// ### Give the requests of a check run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/check_requests.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Give the requests of a check run <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/check_requests.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/reporter.{create_github_reporter, format_result}

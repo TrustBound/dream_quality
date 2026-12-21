@@ -12,7 +12,7 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
 import fixtures/expected.{format_nested_problem, nested_source, no_problems}
 import fixtures/packages.{
-  create_locked_directory, fixture_root, remove_paths, save_file,
+  create_link, create_locked_directory, fixture_root, remove_paths, save_file,
   set_full_permissions,
 }
 import fixtures/projects.{create_package, create_package_with}
@@ -20,6 +20,7 @@ import fixtures/rule_sets.{create_standards_with, get_core_rules}
 import fixtures/rules.{always_offending_rule}
 import fixtures/standards_sets.{get_excluding_standards}
 import gleam/list.{map}
+import gleam/string.{repeat}
 import matchers/output.{output}
 import matchers/run_cli.{run_cli}
 import matchers/run_terminal.{run_terminal}
@@ -106,6 +107,37 @@ pub fn tests() -> TestSuite {
         path <> ": no gleam.toml in this folder or in a folder above it",
       )
       |> or_fail_with("Expected the missing package at the root")
+    }),
+    it("keeps the original path and reason for a link cycle in a package", fn() {
+      // Arrange
+      let root = create_package("target-cycle")
+      let path = root <> "/loop.gleam"
+      create_link(target: "loop.gleam", at: path)
+
+      // Act
+      let result = [path] |> should |> run_cli()
+      remove_paths([root])
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(path <> ": could not read: Too many levels of symbolic links")
+      |> or_fail_with(
+        "Expected the error of the target even with a readable manifest",
+      )
+    }),
+    it("keeps a target error when there is no package to retry it in", fn() {
+      // Arrange
+      let path = "/" <> repeat("x", 300)
+
+      // Act
+      let result = [path] |> should |> run_cli()
+
+      // Assert
+      result
+      |> output()
+      |> be_equal(path <> ": could not read: File name too long")
+      |> or_fail_with("Expected the original stat error outside a package")
     }),
     it("reports a package manifest it cannot check", fn() {
       // Arrange

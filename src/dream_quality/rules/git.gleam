@@ -142,7 +142,7 @@ type FooterLines {
 /// Returns the form with the type in its exact case, any scope, the mark
 /// `!` allowed, and any first letter.
 ///
-/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -181,7 +181,7 @@ pub fn create_title_form(
 ///
 /// Returns the form with the case.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -230,7 +230,7 @@ pub fn set_type_case(form: TitleForm, type_case: LetterCase) -> TitleForm {
 /// Returns the form with the scopes. With patterns too, a scope is on the
 /// list or matches a pattern.
 ///
-/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -264,7 +264,7 @@ pub fn set_scopes(form: TitleForm, scopes: List(String)) -> TitleForm {
 /// whole scope. A run stops with exit code 2 at a pattern that does not
 /// parse.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -315,7 +315,7 @@ pub fn set_scope_patterns(
 ///
 /// Returns the form with the choice.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -364,7 +364,7 @@ pub fn set_breaking_mark(form: TitleForm, mark: BreakingMark) -> TitleForm {
 /// Returns the form with the case. Only the first character counts, and a
 /// character with no case, such as a digit, passes.
 ///
-/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -391,7 +391,7 @@ pub fn set_first_letter(form: TitleForm, letter: FirstLetter) -> TitleForm {
 
 /// Gets the types of the form.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -437,7 +437,7 @@ pub fn get_types(form: TitleForm) -> List(String) {
 
 /// Gets whether the case of the type matters.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -483,7 +483,7 @@ pub fn get_type_case(form: TitleForm) -> LetterCase {
 
 /// Gets whether a title has a scope.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -529,7 +529,7 @@ pub fn get_scope(form: TitleForm) -> Scope {
 
 /// Gets the scopes that a title can have; empty for any.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -575,7 +575,7 @@ pub fn get_scopes(form: TitleForm) -> List(String) {
 
 /// Gets the patterns that a scope can match; empty for any.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -621,7 +621,7 @@ pub fn get_scope_patterns(form: TitleForm) -> List(String) {
 
 /// Gets whether a title can have the mark `!`.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -667,7 +667,7 @@ pub fn get_breaking_mark(form: TitleForm) -> BreakingMark {
 
 /// Gets the case of the first letter of the text.
 ///
-/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of the form of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/title_form_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -729,7 +729,7 @@ const revert_starts = ["Revert \"", "Reapply \""]
 /// wrote have a title of their own, so they get no report. The length and
 /// the last sign of a title are the rules `title_length` and `title_end`.
 ///
-/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -781,7 +781,7 @@ pub fn commit_title(form: TitleForm) -> Rule {
 /// points is one. It reads any form of title. A merge, a fixup and a
 /// revert that Git wrote have a title of their own, so they get no report.
 ///
-/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -820,7 +820,7 @@ pub fn title_length(max max: Int) -> Rule {
 /// does not end with a colon, the problem carries it as the better title.
 /// A revert that Git wrote gets no report.
 ///
-/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The form of the title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_commit_title.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -859,7 +859,7 @@ pub fn title_end(endings endings: List(String)) -> Rule {
 /// matches the whole title. A run stops with exit code 2 at a pattern that
 /// does not parse. A revert that Git wrote gets no report.
 ///
-/// ### The title rules of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/title_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The title rules of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/title_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{title_end, title_length, title_pattern}
@@ -889,7 +889,7 @@ pub fn title_pattern(patterns patterns: List(String)) -> Rule {
 /// Returns the rule. Conventional Commits 1.0.0 puts one empty line
 /// between the title and the body. A message with only a title passes.
 ///
-/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -922,7 +922,7 @@ pub fn blank_line_after_title() -> Rule {
 /// Returns the rule with the setting `max`. A line with no space after
 /// its first character, as a link, cannot break, so it gets no report.
 ///
-/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -962,7 +962,7 @@ pub fn body_line_length(max max: Int) -> Rule {
 /// colon, a line above the last paragraph, or a last paragraph that does
 /// not start with a footer.
 ///
-/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -995,7 +995,7 @@ pub fn required_footer(tokens tokens: List(String)) -> Rule {
 ///
 /// Returns the rule. With `ExactCase`, `refs: 12` is not the footer `Refs`.
 ///
-/// ### A footer token in any case <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/footer_token_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### A footer token in any case <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/footer_token_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -1022,7 +1022,7 @@ pub fn set_token_case(rule: Rule, token_case: LetterCase) -> Rule {
 /// a footer gets a problem. The words in the middle of the body are no
 /// footer.
 ///
-/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1055,7 +1055,7 @@ pub fn breaking_change_footer(footer footer: BreakingFooter) -> Rule {
 ///
 /// Returns the template, which each type of commit needs.
 ///
-/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1092,7 +1092,7 @@ pub fn create_template(headings headings: List(String)) -> Template {
 /// Returns the template. A title that is not of the form has no type, so
 /// it needs the template.
 ///
-/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1128,7 +1128,7 @@ pub fn set_free_types(
 
 /// Returns the heading lines of the template, in order.
 ///
-/// ### The parts of a template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/template_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of a template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/template_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1163,7 +1163,7 @@ pub fn get_headings(template: Template) -> List(String) {
 
 /// Returns the types of commit that need no template.
 ///
-/// ### The parts of a template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/template_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of a template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/template_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1198,7 +1198,7 @@ pub fn get_free_types(template: Template) -> List(String) {
 
 /// Returns whether the case of a free type matters.
 ///
-/// ### The parts of a template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/template_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of a template <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/template_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1244,7 +1244,7 @@ pub fn get_free_type_case(template: Template) -> LetterCase {
 /// Git removes it, the hook does not report it, and the check of the
 /// commit in the log does.
 ///
-/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1281,7 +1281,7 @@ pub fn commit_sections(template: Template) -> Rule {
 /// of `Git.CommitSections`, so this rule says nothing of it. A commit of a
 /// free type, and a revert that Git wrote, get no report.
 ///
-/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1324,7 +1324,7 @@ pub fn commit_section_order(template: Template) -> Rule {
 /// it is its text. Blank lines and the footers are no text. A commit of a
 /// free type, and a revert that Git wrote, get no report.
 ///
-/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1367,7 +1367,7 @@ pub fn empty_commit_section(template: Template) -> Rule {
 /// claim of `Git.CommitSections`, so this rule says nothing of it. A commit
 /// of a free type, and a revert that Git wrote, get no report.
 ///
-/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1409,7 +1409,7 @@ pub fn text_before_sections(template: Template) -> Rule {
 /// `base`: the branches that need no prefix, as `main`. A commit on no
 /// branch has no name, so it gets no report.
 ///
-/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1445,7 +1445,7 @@ pub fn branch_prefix(prefixes: List(String), base base: List(String)) -> Rule {
 /// that `--pull-request=<file>` gives. Whether a label is the correct one
 /// is a question for a reader.
 ///
-/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1481,7 +1481,7 @@ pub fn pull_request_labels() -> Rule {
 /// Returns the paths, with no allowed path, in any case: `**/.env` names
 /// `.ENV` too.
 ///
-/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1519,7 +1519,7 @@ pub fn create_forbidden_paths(
 /// the forbidden paths names them, such as `**/.env.example` or a key of
 /// the tests under `test/**/*.pem`.
 ///
-/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1557,7 +1557,7 @@ pub fn set_allowed_paths(
 /// Sets whether the case of a path matters. With `ExactCase`, `**/.env`
 /// does not name `.ENV`.
 ///
-/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1589,7 +1589,7 @@ pub fn set_path_case(
 
 /// Gets the patterns of the paths that are never in Git.
 ///
-/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1618,7 +1618,7 @@ pub fn get_patterns(paths: ForbiddenPaths) -> List(String) {
 
 /// Gets the patterns of the paths that are allowed anyway.
 ///
-/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1647,7 +1647,7 @@ pub fn get_allowed_patterns(paths: ForbiddenPaths) -> List(String) {
 
 /// Gets whether the case of a path matters.
 ///
-/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The parts of forbidden paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/forbidden_paths_parts.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1685,7 +1685,7 @@ pub fn get_path_case(paths: ForbiddenPaths) -> LetterCase {
 /// in the history. A file that a merge brings in counts as added by the
 /// merge. A submodule is not a file. Outside Git, the rule does not run.
 ///
-/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{
@@ -1739,7 +1739,7 @@ pub fn forbidden_files(paths: ForbiddenPaths) -> Rule {
 /// Each problem is true, but the rule does not prove that Git ignores every
 /// name: a `.gitignore` that ignores `x.key` and not `secret.key` passes.
 ///
-/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/git.{

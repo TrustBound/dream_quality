@@ -110,7 +110,7 @@ type BoolNames {
 /// Returns the rule with the setting `max_depth`: the most levels of `case`
 /// inside one another, at least 1. With 1, no `case` can hold another `case`.
 ///
-/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -147,7 +147,7 @@ pub fn no_nested_case(max_depth max_depth: Int) -> Rule {
 /// (`dream_quality/rules/errors.no_dropped_error`) is the rule for a
 /// function, such as `result.unwrap`, that drops the error.
 ///
-/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick your rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/pick_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule}
@@ -181,7 +181,7 @@ pub fn no_error_discard() -> Rule {
 /// Returns the rule with the setting `max_unlabelled`: the most parameters
 /// without a label in one function, at least 0.
 ///
-/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Run one rule twice <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rule_copy.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{
@@ -217,7 +217,7 @@ pub fn few_parameters(max_unlabelled max_unlabelled: Int) -> Rule {
 /// Returns the rule. It has no setting. It reports each `panic` in the files
 /// that it checks, so pick the files with `set_include`, such as `src/**`.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_panic}
@@ -242,7 +242,7 @@ pub fn no_panic() -> Rule {
 /// Returns the rule. It has no setting. It reports each `todo` in the files
 /// that it checks.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_todo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_todo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_todo}
@@ -272,7 +272,7 @@ pub fn no_todo() -> Rule {
 /// statement whose value is not used, a variable or a literal goes with
 /// its statement, a call stays, and another value gets no fix.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_echo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_echo.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_echo}
@@ -297,7 +297,7 @@ pub fn no_echo() -> Rule {
 /// Returns the rule. It has no setting. It reports each `let assert` in the
 /// files that it checks.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_let_assert}
@@ -322,7 +322,7 @@ pub fn no_let_assert() -> Rule {
 /// Returns the rule. It has no setting. It reports each `assert` in the
 /// files that it checks. A `let assert` is the rule `Lint.NoLetAssert`.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_assert}
@@ -356,7 +356,7 @@ pub fn no_assert() -> Rule {
 /// code does not show whether the team allows that closure, such as at the
 /// start of a process. A `use` is not an anonymous function here.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_anonymous_logic}
@@ -384,7 +384,7 @@ pub fn no_anonymous_logic() -> Rule {
 /// last expression of a function, also in a branch of a `case` or a block
 /// there.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_kept_capture}
@@ -414,7 +414,7 @@ pub fn no_kept_capture() -> Rule {
 /// definition of the function for each `@target`, the calls are the same
 /// for each one, so the rule says nothing.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_hidden_unused_parameter}
@@ -444,7 +444,7 @@ pub fn no_hidden_unused_parameter() -> Rule {
 /// and each branch is one expression with no `case` in it and no block with
 /// steps. Such a function can have any number of branches.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{few_paths}
@@ -472,7 +472,7 @@ pub fn few_paths(max_paths max_paths: Int) -> Rule {
 /// from `fn` or `pub fn` to the closing `}`, also the empty ones. The doc
 /// comment does not count.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/max_function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/max_function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{max_function_lines}
@@ -499,7 +499,7 @@ pub fn max_function_lines(max_lines max_lines: Int) -> Rule {
 /// counts, also the empty ones and the comments. The report is on the
 /// first line over the limit.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/max_file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/max_file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{max_file_lines}
@@ -530,7 +530,7 @@ pub fn max_file_lines(max_lines max_lines: Int) -> Rule {
 /// import, and an external function that names a function on the list. It
 /// does not read Erlang or JavaScript files.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{banned_calls}
@@ -572,7 +572,7 @@ pub fn banned_calls(calls calls: List(String)) -> Rule {
 /// of logic, so a report says that two functions are the same, and a
 /// person decides.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_copied_function}
@@ -599,7 +599,7 @@ pub fn no_copied_function(min_body_nodes min_body_nodes: Int) -> Rule {
 /// Returns the rule with the setting `max_fields`, at least 0. It counts the
 /// fields of each constructor apart.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/max_bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/max_bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{max_bool_fields}
@@ -629,7 +629,7 @@ pub fn max_bool_fields(max_fields max_fields: Int) -> Rule {
 /// variable, or a record update that sets one of the two fields, can be
 /// either, so the rule then says nothing about the pair.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_paired_options}
@@ -658,7 +658,7 @@ pub fn no_paired_options() -> Rule {
 /// the module passes the function as a value, or has a definition of it for
 /// each `@target`, the rule says nothing.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_fixed_option}
@@ -689,7 +689,7 @@ pub fn no_fixed_option() -> Rule {
 /// not reported. When the module passes the function as a value, or has
 /// another definition with its name, the rule says nothing.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{no_fixed_text}
@@ -717,7 +717,7 @@ pub fn no_fixed_text() -> Rule {
 /// as `Connection`. The rule checks a function with exactly one parameter
 /// of such a type, and only a parameter with a type written on it.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{client_place}
@@ -751,7 +751,7 @@ pub fn client_place(types types: List(String)) -> Rule {
 /// Flag}` as `Bool`. A module that makes or imports another type named
 /// `Bool` gets a problem for it.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/bool_prefix.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/bool_prefix.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{bool_prefix}
@@ -778,7 +778,7 @@ pub fn bool_prefix(prefixes prefixes: List(String)) -> Rule {
 /// Returns the rule. It has no setting. A private function, and a
 /// function in a test, can leave the type out.
 ///
-/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/written_return_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Add the rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/written_return_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/code.{written_return_type}
@@ -803,7 +803,7 @@ pub fn written_return_type() -> Rule {
 /// Returns the rule. With `LastOnly`, `close(connection: Connection, timeout:
 /// Int)` gets a problem, because the connection is first and not last.
 ///
-/// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, type RuleProblem}
@@ -833,7 +833,7 @@ pub fn set_client_place(rule: Rule, place: ClientPlace) -> Rule {
 /// never changed, or the `SettingValueUnknown` of a value that is not
 /// `first`, `last` or `both`, also for a rule without the setting.
 ///
-/// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/client_place_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality.{type Rule, type RuleProblem}

@@ -15,7 +15,7 @@ Copy the three workflows below to `.github/workflows` of your project, and put t
 
 The job runs `check` on the last commit of the branch, and saves the result with `--save-result`. It has only the right to read, so the code of a pull request cannot change the repository.
 
-### The check of a pull request <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/workflows/standards.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The check of a pull request <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/workflows/standards.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
 name: Standards
@@ -84,7 +84,7 @@ jobs:
 
 A full run reads Git like `check`: the commits of the branch, and the name of the branch. In a CI job, Git checked out a commit and no branch, so give both, with the names from variables as above. On a pull request, the branch is `github.head_ref` and the base is `github.base_ref`.
 
-### A full run of a pull request into release/1.0 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/commands/run_in_ci.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A full run of a pull request into release/1.0 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/commands/run_in_ci.sh"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```sh
 gleam run -m our_standards -- --branch=feature/cart --base=release/1.0
@@ -96,7 +96,7 @@ On a push, there is no pull request: `github.head_ref` and `github.base_ref` are
 
 A second workflow starts when the first one ends. It runs on the default branch, with the right to write check runs. It downloads the saved result, and `report` turns it into the requests of one check run with the `github` reporter. It never runs code of the pull request, and the tool holds no token.
 
-### The report on a pull request <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/.github/workflows/standards-report.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report on a pull request <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/.github/workflows/standards-report.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
 name: Standards report
@@ -165,7 +165,7 @@ jobs:
 
 The check shows only the problems that this branch must answer for. To also see the problems that the baseline holds, and the old problems with no line in the baseline, set `AllProblems`. They come after the others, as notices, and each one says why it does not fail the branch. The conclusion of the check does not change.
 
-### Show each problem in a pull request <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/shown_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Show each problem in a pull request <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/shown_problems.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/result.{type ShownProblems, AllProblems}
@@ -194,7 +194,7 @@ After each merge to `main`, a third workflow measures each new commit with `numb
 - `history.jsonl` has one line for each commit of `main`, the oldest first, with the problems of each rule, the files with none and their percentage.
 - `README.md` is a page for people: the numbers of the last commit, and what changed in the last 20 merges.
 
-### The numbers of main <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/.github/workflows/standards-numbers.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The numbers of main <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/.github/workflows/standards-numbers.yml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```yaml
 name: Standards numbers
@@ -328,7 +328,7 @@ jobs:
           exit 1
 ```
 
-### The page on the branch standards-reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/numbers_page.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The page on the branch standards-reports <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/numbers_page.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```markdown
 # The standards of `main`

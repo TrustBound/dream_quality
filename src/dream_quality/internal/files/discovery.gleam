@@ -9,7 +9,7 @@ import simplifile.{type FileError, describe_error, is_directory}
 
 /// What can stop the run from finding its package.
 pub type DiscoveryError {
-  /// A gleam.toml could not be checked.
+  /// A target or its package manifest could not be checked.
   Unreadable(path: String, cause: FileError)
   /// No gleam.toml was found at or above the path.
   NoPackage(path: String)
@@ -22,9 +22,9 @@ pub type DiscoveryError {
 /// merge.
 pub fn get_package_root(paths: List(String)) -> Result(String, DiscoveryError) {
   case paths {
-    [] -> get_repository_root(".")
+    [] -> load_repository_root(".")
     [first, ..rest] -> {
-      use root <- try(get_repository_root(first))
+      use root <- try(load_repository_root(first))
       use _ <- try(validate_same_package(root, rest))
       Ok(root)
     }
@@ -53,18 +53,15 @@ pub fn format_error(error: DiscoveryError) -> #(String, String) {
 /// ancestors, the nearest with a gleam.toml wins. A directory target that is
 /// itself a package finds its own manifest; a file target starts at its
 /// directory.
-fn get_repository_root(path: String) -> Result(String, DiscoveryError) {
-  get_first_root(load_root_candidates(path), path)
-}
-
-/// The candidate directories, nearest first. A stat that fails on the path
-/// itself leaves the candidates to the ancestors.
-fn load_root_candidates(path: String) -> List(String) {
+fn load_repository_root(path: String) -> Result(String, DiscoveryError) {
   case is_directory(path) {
-    Ok(True) -> [path, ..get_ancestor_directories(path)]
-    Ok(False) -> get_ancestor_directories(path)
-    // nolint:Lint.NoErrorDiscard -- the walk stats the same path again and reports this failure with its reason
-    Error(_) -> get_ancestor_directories(path)
+    Ok(True) ->
+      get_first_root([path, ..get_ancestor_directories(path)], NoPackage(path))
+    Ok(False) -> get_first_root(get_ancestor_directories(path), NoPackage(path))
+    // With a package the file walk retries the stat and reports its cause.
+    // Without one there is no retry, so retain the original failure.
+    Error(cause) ->
+      get_first_root(get_ancestor_directories(path), Unreadable(path, cause))
   }
 }
 
@@ -73,22 +70,22 @@ fn load_root_candidates(path: String) -> List(String) {
 /// manifest, and the walk stops with that error instead of stepping over.
 fn get_first_root(
   directories: List(String),
-  original: String,
+  fallback: DiscoveryError,
 ) -> Result(String, DiscoveryError) {
   case directories {
-    [] -> Error(NoPackage(path: original))
-    [directory, ..rest] -> get_root_or_next(directory, rest, original)
+    [] -> Error(fallback)
+    [directory, ..rest] -> get_root_or_next(directory, rest, fallback)
   }
 }
 
 fn get_root_or_next(
   directory directory: String,
   rest rest: List(String),
-  original original: String,
+  fallback fallback: DiscoveryError,
 ) -> Result(String, DiscoveryError) {
   case load_gleam_toml_presence(directory) {
     Ok(True) -> Ok(directory)
-    Ok(False) -> get_first_root(rest, original)
+    Ok(False) -> get_first_root(rest, fallback)
     Error(cause) -> Error(Unreadable(path: directory <> "/gleam.toml", cause:))
   }
 }
@@ -156,7 +153,7 @@ fn validate_same_package(
   case paths {
     [] -> Ok(Nil)
     [first, ..rest] -> {
-      use other <- try(get_repository_root(first))
+      use other <- try(load_repository_root(first))
       validate_same_root(root, first, other, rest)
     }
   }

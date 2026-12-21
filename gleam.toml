@@ -1,5 +1,5 @@
 name = "dream_quality"
-version = "1.0.0"
+version = "1.0.1"
 description = "Your team's coding standards, checked by machine."
 licences = ["MIT"]
 # The only version of Gleam that the CI and the publish workflows use.

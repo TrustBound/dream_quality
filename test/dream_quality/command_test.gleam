@@ -108,6 +108,26 @@ pub fn tests() -> TestSuite {
       ))
       |> or_fail_with("Expected the terminal report of the run")
     }),
+    it("prints nothing when the lines reporter finds no problems", fn() {
+      // Arrange
+      let root =
+        create_package_with("empty-lines", [
+          #("src/clean.gleam", clean_source),
+        ])
+
+      // Act
+      let printed =
+        run_in_vm(
+          arguments: ["--reporter=lines"],
+          standards: LinedStandards(root:),
+        )
+
+      // Assert
+      printed
+      |> should
+      |> be_equal(Printed(exit_code: 0, output: "", errors: ""))
+      |> or_fail_with("A clean project has no problem lines")
+    }),
     it("prints the text of the agent reporter of the same run", fn() {
       // Arrange
       let root =

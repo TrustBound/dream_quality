@@ -17,7 +17,7 @@ Dream Quality has no list of rules that you should use. It runs the rules that y
 1. Pick a rule to try from [the list of all rules](../rules.md). Each one says when a team wants it and when a team does not. When your idea is not there, [write the rule](writing-rules.md).
 2. Add the rule to the file that `init` wrote, `dev/our_standards.gleam`: import it, and add one `add_rule` line. This is the whole file after the change, with `no_nested_case` as a warning. Put your rule in its place.
 
-### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/init/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Start with one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/init/one_rule.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_severity}
@@ -45,7 +45,7 @@ pub fn create_shop_standards() -> Standards {
 
 In this example, `src/price.gleam` holds a `case` three levels deep. `max_depth: 2` allows a `case` inside a `case`, so the rule reports the third one, on line 6.
 
-### The code that the rule checks <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/price.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The code that the rule checks <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/price.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
@@ -66,7 +66,7 @@ pub fn get_price(size: Int, color: Int, is_sale: Bool) -> Int {
 
 3. Run `gleam run -m our_standards` from the package root. You get a group for the rule, with one line for each place that it finds.
 
-### A report of one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A report of one rule <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/one_rule.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoNestedCase, 1 warning
@@ -77,7 +77,7 @@ src/price.gleam:6:11: [Lint.NoNestedCase] case nested inside case, factor it int
 
 The first line names the rule, the count and the severity. Then each place has one line: the file, the line, the column, the rule and what to do. The last line gives the count. The rule is a warning, so the command still exits with code 0. The rest of the last line is about the files of the standards. The [baseline](baseline.md) records warnings too, so a warning that it does not have keeps it from being written, and the line names `baseline record` with the rule. When the rule finds nothing, you see the count, and the files of the standards are written:
 
-### A report with nothing to fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A report with nothing to fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/clean.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 No problems. STANDARDS.md was updated. AGENTS.md was updated. standards_baseline was written.
@@ -98,7 +98,7 @@ Then try the next rule, or stop. One rule is a complete set of standards.
 
 You can also run rules on one file from your own code, for example in a test. The errors of Dream Quality are of the package `dream_errors`, so add it first to name their type: `gleam add --dev dream_errors`.
 
-### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Run two rules on one file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/lint_one_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_errors.{type Error}

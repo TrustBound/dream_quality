@@ -66,7 +66,7 @@ type ConfigLine {
 /// an app, gets no report, and neither does a dependency that is on no
 /// level. A name on two levels is at the lower one.
 ///
-/// ### Levels and lists of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Levels and lists of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/command.{run_command_line}
@@ -116,7 +116,7 @@ pub fn dependency_levels(from_lowest levels: List(List(String))) -> Rule {
 /// names that it must not have as a development dependency. A package that
 /// is not on the list gets no report.
 ///
-/// ### Levels and lists of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Levels and lists of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/command.{run_command_line}
@@ -167,7 +167,7 @@ pub fn forbidden_development_dependencies(
 /// Returns the rule. It has no setting. Turn it on only for a package that
 /// you publish: an application can use a path dependency.
 ///
-/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/imports.{
@@ -200,7 +200,7 @@ pub fn no_path_dependencies() -> Rule {
 ///
 /// Returns the rule. It has no setting.
 ///
-/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/imports.{
@@ -234,7 +234,7 @@ pub fn no_git_dependencies() -> Rule {
 /// Returns the rule with the setting `allowed`: the names of the packages
 /// that the package can use.
 ///
-/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Rules for a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
 /// import dream_quality/rules/imports.{

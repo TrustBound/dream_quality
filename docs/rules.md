@@ -127,7 +127,7 @@ In each example, "Flagged" marks what the rule reports when it is on. The tests 
 - **Leave it off when** your team finds two small choices easier to read in one place. Or allow more levels with a higher `max_depth`.
 - **Add it:** `no_nested_case(max_depth: 1)`, from `dream_quality/rules/code`
 
-### A nested case and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/nested_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A nested case and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/nested_case.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: a case inside a case clause.
@@ -158,7 +158,7 @@ fn format_body(body: String) -> String {
 }
 ```
 
-### The report for the nested case <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/nested_case.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the nested case <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/nested_case.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoNestedCase, 1 error
@@ -177,7 +177,7 @@ The problem is on the inner `case`. A helper with a name says what the inner cho
 - **Leave it off when** your code often falls back to a default on purpose, and nobody needs the reason.
 - **Add it:** `no_error_discard()`, from `dream_quality/rules/code`
 
-### A dropped reason and its fixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/error_reason_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A dropped reason and its fixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/error_reason_discard.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -236,7 +236,7 @@ fn parse_port_number(text: String) -> Result(Int, PortError) {
 }
 ```
 
-### The report for the dropped reason <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/error_reason_discard.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the dropped reason <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/error_reason_discard.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoErrorDiscard, 1 error
@@ -262,7 +262,7 @@ A module that declares or imports its own `Error` or `Ok` constructor gets no re
 - **Leave it off when** your functions take their arguments by position on purpose, or a framework fixes their shape.
 - **Add it:** `few_parameters(max_unlabelled: 2)`, from `dream_quality/rules/code`
 
-### Parameters without labels and their fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/few_parameters.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Parameters without labels and their fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/few_parameters.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `few_parameters(max_unlabelled: 2)`: which number is the
@@ -288,7 +288,7 @@ fn count(jobs: List(String)) -> Int {
 }
 ```
 
-### The report for the parameters <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/few_parameters.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the parameters <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/few_parameters.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.FewParameters, 1 error
@@ -307,7 +307,7 @@ Your team picks the number.
 - **Leave it off when** your team imports functions by name. Then `pool_size` says where the function comes from.
 - **Add it:** `no_module_prefix()`, from `dream_quality/rules/names`
 
-### A name that repeats the module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/pool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A name that repeats the module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/pool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Pool {
@@ -339,7 +339,7 @@ fn int_to_string(size: Int) -> String {
 }
 ```
 
-### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/pool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/pool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.NoModulePrefix, 1 error
@@ -360,7 +360,7 @@ A module named after a verb gets many reports. In a module `format`, the functio
 - **Leave it off when** your team ships one package, or its packages have no order.
 - **Add it:** `dependency_levels(from_lowest: levels)`, from `dream_quality/rules/imports`
 
-### The levels of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The levels of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/levels.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/command.{run_command_line}
@@ -393,7 +393,7 @@ pub fn get_shop_standards() -> Standards {
 }
 ```
 
-### A package that depends on a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A package that depends on a package at its own level <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_cart.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 name = "shop_cart"
@@ -404,7 +404,7 @@ shop_money = ">= 1.0.0 and < 2.0.0"
 shop_tax = ">= 1.0.0 and < 2.0.0"
 ```
 
-### The report for the level <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/levels.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the level <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/levels.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Imports.DependencyLevels, 1 error
@@ -425,7 +425,7 @@ When the rule cannot read `gleam.toml`, it reports that on line 1, with the reas
 - **Leave it off when** each package can use any package for its tests.
 - **Add it:** `forbidden_development_dependencies(for_packages: lists)`, from `dream_quality/rules/imports`
 
-### A package with a development dependency that it must not have <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_money.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A package with a development dependency that it must not have <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_money.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 name = "shop_money"
@@ -438,7 +438,7 @@ gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 shop_checks = ">= 1.0.0 and < 2.0.0"
 ```
 
-### The report for the development dependency <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/forbidden.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the development dependency <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/forbidden.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Imports.ForbiddenDevelopmentDependencies, 1 error
@@ -459,7 +459,7 @@ To check a package with a tool that the package itself must not depend on, run t
 - **Leave it off when** the package is an application that you do not publish, such as a web server with its packages in one repository.
 - **Add it:** `no_path_dependencies()`, from `dream_quality/rules/imports`
 
-### The rules of a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The rules of a package on Hex <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/dependencies.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/imports.{
@@ -479,7 +479,7 @@ pub fn get_hex_standards() -> Standards {
 }
 ```
 
-### A gleam.toml with a path, a Git address and a package that is not on the list <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_web.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A gleam.toml with a path, a Git address and a package that is not on the list <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_web.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 name = "shop_web"
@@ -494,7 +494,7 @@ shop_tax = { git = "https://example.com/shop_tax.git", ref = "1a2b3c" }
 dream_test = ">= 2.0.0 and < 3.0.0"
 ```
 
-### The report for the dependencies <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/dependencies.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the dependencies <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/dependencies.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Imports.AllowedDependencies, 1 error
@@ -533,7 +533,7 @@ The list comes from your team: the rule has no list of its own, and an empty lis
 - **Leave it off when** a crash is how your program handles a state that cannot happen, and a supervisor starts the process again.
 - **Add it:** `no_panic()`, from `dream_quality/rules/code`
 
-### A panic and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A panic and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_panic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -552,7 +552,7 @@ pub fn parse_age_or_fail(text: String) -> Result(Int, Nil) {
 }
 ```
 
-### The report for the panic <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_panic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the panic <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_panic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoPanic, 1 error
@@ -569,7 +569,7 @@ The rule reports each `panic`, with or without a message, at every level of a fu
 - **Leave it off when** your team keeps `todo` in a branch while it works, and checks the branch only before a merge.
 - **Add it:** `no_todo()`, from `dream_quality/rules/code`
 
-### A todo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_todo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A todo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_todo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: the function compiles, and it crashes when it runs.
@@ -583,7 +583,7 @@ pub fn get_tax(total: Int) -> Int {
 }
 ```
 
-### The report for the todo <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_todo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the todo <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_todo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoTodo, 1 error
@@ -600,7 +600,7 @@ Gleam gives a warning for each `todo`. The rule makes it a problem of the run, s
 - **Leave it off when** never. `echo` is for a quick look while you work, and a release must not keep it.
 - **Add it:** `no_echo()`, from `dream_quality/rules/code`
 
-### An echo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_echo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An echo and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_echo.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/io
@@ -617,7 +617,7 @@ pub fn show_total(total: String) -> Nil {
 }
 ```
 
-### The report for the echo <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_echo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the echo <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_echo.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoEcho, 1 error
@@ -637,7 +637,7 @@ The rule has an unsafe fix, which `fix --unsafe` makes, because the compiled cod
 - **Leave it off when** your team uses `let assert` for a value that cannot have another shape, and accepts the crash if it does.
 - **Add it:** `no_let_assert()`, from `dream_quality/rules/code`
 
-### A let assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A let assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_let_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/string
@@ -657,7 +657,7 @@ pub fn get_initial_or_fail(name: String) -> Result(String, Nil) {
 }
 ```
 
-### The report for the let assert <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_let_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the let assert <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_let_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoLetAssert, 1 error
@@ -674,7 +674,7 @@ A test can use `let assert` to stop early. To check only the package, give the r
 - **Leave it off when** your tests use `assert` to check values, and you do not give the rule an include.
 - **Add it:** `no_assert()`, from `dream_quality/rules/code`
 
-### An assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An assert and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: a negative amount crashes the program.
@@ -692,7 +692,7 @@ pub fn add_stock_or_fail(stock: Int, amount: Int) -> Result(Int, Nil) {
 }
 ```
 
-### The report for the assert <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the assert <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoAssert, 1 error
@@ -709,7 +709,7 @@ The rule reports an `assert` with or without a message. A `let assert` gets no r
 - **Leave it off when** your team reads short logic in place more easily than a jump to a named function.
 - **Add it:** `no_anonymous_logic()`, from `dream_quality/rules/code`
 
-### Logic in an anonymous function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Logic in an anonymous function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_anonymous_logic.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -740,7 +740,7 @@ fn format_id(id: Int) -> String {
 }
 ```
 
-### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_anonymous_logic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_anonymous_logic.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoAnonymousLogic, 2 errors
@@ -760,7 +760,7 @@ The rule does not report a body that uses a name from outside the anonymous func
 - **Leave it off when** your code builds functions on purpose, as a library of parsers or handlers does.
 - **Add it:** `no_kept_capture()`, from `dream_quality/rules/code`
 
-### A kept capture and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A kept capture and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_kept_capture.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/list
@@ -780,7 +780,7 @@ fn discount(price: Int, percent: Int) -> Int {
 }
 ```
 
-### The report for the capture <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_kept_capture.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the capture <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_kept_capture.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoKeptCapture, 1 error
@@ -797,7 +797,7 @@ A capture such as `discount(_, percent)` is a closure. The rule reports it in tw
 - **Leave it off when** your team keeps the shape of private functions the same on purpose, for a later change.
 - **Add it:** `no_hidden_unused_parameter()`, from `dream_quality/rules/code`
 
-### A hidden parameter and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A hidden parameter and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_hidden_unused_parameter.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/list
@@ -821,7 +821,7 @@ fn add_one(count: Int, _item: String) -> Int {
 }
 ```
 
-### The report for the hidden parameter <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_hidden_unused_parameter.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the hidden parameter <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_hidden_unused_parameter.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoHiddenUnusedParameter, 1 error
@@ -838,7 +838,7 @@ Gleam warns about an unused parameter, and `_` turns the warning off. That is ri
 - **Leave it off when** your team reads a function with many paths more easily in one place.
 - **Add it:** `few_paths(max_paths: 3)`, from `dream_quality/rules/code`
 
-### Work and a choice in one function, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Work and a choice in one function, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/few_paths.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `few_paths(max_paths: 3)`: it works out the days, then it
@@ -869,7 +869,7 @@ pub fn format_delivery_in_steps(hours: Int) -> String {
 }
 ```
 
-### The report for the paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/few_paths.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the paths <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/few_paths.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.FewPaths, 1 error
@@ -888,7 +888,7 @@ Your team picks the number.
 - **Leave it off when** your team reads a long, flat list of steps more easily in one place.
 - **Add it:** `max_function_lines(max_lines: 5)`, from `dream_quality/rules/code`
 
-### A long function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/max_function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A long function and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/max_function_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `max_function_lines(max_lines: 5)`: it has 6 lines.
@@ -910,7 +910,7 @@ fn get_extras(subtotal: Int) -> Int {
 }
 ```
 
-### The report for the long function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/max_function_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the long function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/max_function_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.MaxFunctionLines, 1 error
@@ -929,7 +929,7 @@ Your team picks the number.
 - **Leave it off when** your team keeps all the parts of a subject in one module.
 - **Add it:** `max_file_lines(max_lines: 12)`, from `dream_quality/rules/code`
 
-### A long file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/max_file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A long file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/max_file_lines.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `max_file_lines(max_lines: 12)`: the file has 20 lines.
@@ -954,7 +954,7 @@ fn format_cents(cents: Int) -> String {
 }
 ```
 
-### The report for the long file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/max_file_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the long file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/max_file_lines.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Files.MaxFileLines, 1 error
@@ -973,7 +973,7 @@ Your team picks the number.
 - **Leave it off when** your team has no function that it bans in all code.
 - **Add it:** `banned_calls(calls: ["gleam/io", "gleam/string.inspect"])`, from `dream_quality/rules/code`
 
-### Banned calls and their fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Banned calls and their fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/banned_calls.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -991,7 +991,7 @@ pub fn format_total(total: Int) -> String {
 }
 ```
 
-### The report for the banned calls <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/banned_calls.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the banned calls <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/banned_calls.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.BannedCalls, 2 errors
@@ -1005,7 +1005,7 @@ An entry is one function, as `gleam/string.inspect`, or a whole module, as `glea
 
 To keep local time in the user interface, list the calls that give local time, give the rule a name of the team, and leave out the folders of the user interface:
 
-### Local time outside the user interface <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/local_time.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Local time outside the user interface <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/local_time.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality.{set_exclude, set_name}
@@ -1044,7 +1044,7 @@ Small bodies often state two facts that are the same today: two limits that are 
 
 No number makes every report one piece of logic. In the example below, `get_shipping_label` and `get_invoice_heading` have 13 nodes and the same body today, but the label of a parcel and the heading of an invoice can change apart. The rule cannot know that, so a report says that two functions are the same, not that one of them is wrong. A person decides.
 
-### Six pairs and the limit 12 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Six pairs and the limit 12 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_copied_function.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -1160,7 +1160,7 @@ pub fn get_invoice_heading(order: Order) -> String {
 }
 ```
 
-### The report with the limit 12 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_copied_function.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report with the limit 12 <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_copied_function.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoCopiedFunction, 4 errors
@@ -1180,7 +1180,7 @@ The pairs of 17, 22 and 14 nodes are each one piece of logic in two places. The 
 - **Leave it off when** your flags are free of each other, and each mix is right.
 - **Add it:** `max_bool_fields(max_fields: 2)`, from `dream_quality/rules/code`
 
-### Many Bool fields and their fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/max_bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Many Bool fields and their fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/max_bool_fields.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `max_bool_fields(max_fields: 2)`: an order can be sent and not
@@ -1202,7 +1202,7 @@ pub type State {
 }
 ```
 
-### The report for the Bool fields <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/max_bool_fields.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the Bool fields <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/max_bool_fields.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Types.MaxBoolFields, 1 error
@@ -1221,7 +1221,7 @@ Your team picks the number.
 - **Leave it off when** the two fields will be set apart later, and the type is ready for that.
 - **Add it:** `no_paired_options()`, from `dream_quality/rules/code`
 
-### Two fields that go together, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two fields that go together, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_paired_options.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/option.{type Option, None, Some}
@@ -1253,7 +1253,7 @@ pub fn create_sale(id: Int, payment: Option(Payment)) -> Sale {
 }
 ```
 
-### The report for the paired fields <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_paired_options.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the paired fields <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_paired_options.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Types.NoPairedOptions, 1 error
@@ -1270,7 +1270,7 @@ The rule must see each place that builds the type, so it checks only an opaque o
 - **Leave it off when** your team keeps the parameter for a caller that will come soon.
 - **Add it:** `no_fixed_option()`, from `dream_quality/rules/code`
 
-### A parameter that no caller fills, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A parameter that no caller fills, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_fixed_option.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/option.{type Option, None}
@@ -1292,7 +1292,7 @@ fn send_mail(to: String, copy_to: Option(String)) -> String {
 }
 ```
 
-### The report for the parameter <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_fixed_option.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the parameter <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_fixed_option.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.NoFixedOption, 1 error
@@ -1309,7 +1309,7 @@ The rule checks only private functions, because a public function can have calle
 - **Leave it off when** the texts come from outside the code, and the fixed calls are only the first ones.
 - **Add it:** `no_fixed_text()`, from `dream_quality/rules/code`
 
-### A text that should be a type, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A text that should be a type, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_fixed_text.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn log_start() -> Int {
@@ -1342,7 +1342,7 @@ pub fn get_level_number(level: Level) -> Int {
 }
 ```
 
-### The report for the text <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_fixed_text.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the text <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_fixed_text.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.NoFixedText, 1 error
@@ -1359,7 +1359,7 @@ The rule checks only private functions, so that it sees each call. The function 
 - **Leave it off when** your functions follow the order of another library on purpose.
 - **Add it:** `client_place(types: ["Connection"])`, from `dream_quality/rules/code`
 
-### A client in the middle, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A client in the middle, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/client_place.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Connection {
@@ -1382,7 +1382,7 @@ pub fn save_cart(id: Int, connection: Connection, by user: Int) -> Int {
 }
 ```
 
-### The report for the client <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/client_place.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the client <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/client_place.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.ClientPlace, 1 error
@@ -1395,7 +1395,7 @@ The rule checks a function with exactly one parameter of a listed type. That par
 
 By default the client can be first or last. To need one place, set it with `set_client_place`: `LastOnly` for the last parameter without a label, or `FirstOnly` for the first parameter. With `LastOnly`, a client that is the only parameter without a label is both first and last, so it passes.
 
-### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/client_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Need the client last <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/client_last.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Connection {
@@ -1413,7 +1413,7 @@ pub fn save_cart(id: Int, connection: Connection, by user: Int) -> Int {
 }
 ```
 
-### The report with LastOnly <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/client_last.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report with LastOnly <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/client_last.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.ClientPlace, 1 error
@@ -1428,7 +1428,7 @@ src/client_last.gleam:6:1: [Functions.ClientPlace] connection is not the last pa
 - **Leave it off when** your team uses such a prefix for functions that give other types.
 - **Add it:** `bool_prefix(prefixes: ["is_", "has_"])`, from `dream_quality/rules/code`
 
-### A function with the prefix and no Bool <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/bool_prefix.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A function with the prefix and no Bool <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/bool_prefix.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: the name starts with is_, and the type is an Int.
@@ -1447,7 +1447,7 @@ pub fn is_late(hour: Int) -> Bool {
 }
 ```
 
-### The report for the prefixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/bool_prefix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the prefixes <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/bool_prefix.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.BoolPrefix, 2 errors
@@ -1467,7 +1467,7 @@ Because the rule reads the written name, an alias gets a report. With `pub type 
 - **Leave it off when** your team lets the compiler find the types of public functions.
 - **Add it:** `written_return_type()`, from `dream_quality/rules/code`
 
-### A public function with no return type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/written_return_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A public function with no return type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/written_return_type.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: a public function that writes no return type.
@@ -1486,7 +1486,7 @@ fn get_share(price: Int) {
 }
 ```
 
-### The report for the return type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/written_return_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the return type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/written_return_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Functions.WrittenReturnType, 1 error
@@ -1503,7 +1503,7 @@ The rule checks only public functions. A private function can leave the type out
 - **Leave it off when** your team names a field reader after the field alone.
 - **Add it:** `no_property_without_get()`, from `dream_quality/rules/names`
 
-### A field reader and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A field reader and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_property_without_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type Cookie {
@@ -1521,7 +1521,7 @@ pub fn get_cookie_value(cookie: Cookie) -> String {
 }
 ```
 
-### The report for the field reader <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_property_without_get.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the field reader <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_property_without_get.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.NoPropertyWithoutGet, 1 error
@@ -1538,7 +1538,7 @@ The rule checks public functions in `src`. The function must have one parameter 
 - **Leave it off when** the short forms are the words of your field, as `id`.
 - **Add it:** `banned_words(words: ["ctx", "req"])`, from `dream_quality/rules/names`
 
-### A short word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A short word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/banned_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: `req` is a short form.
@@ -1552,7 +1552,7 @@ pub fn read_request(body: String) -> String {
 }
 ```
 
-### The report for the short word <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/banned_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the short word <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/banned_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.BannedWords, 1 error
@@ -1569,7 +1569,7 @@ The rule splits each name into words at `_` and at each capital letter, so `req_
 - **Leave it off when** the word names a real job in your field, as `process` for an operating system.
 - **Add it:** `banned_first_words(words: ["handle", "process"])`, from `dream_quality/rules/names`
 
-### A vague first word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A vague first word and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/banned_first_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: process says nothing about the job.
@@ -1583,7 +1583,7 @@ pub fn cancel_order(id: Int) -> Int {
 }
 ```
 
-### The report for the first word <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/banned_first_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the first word <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/banned_first_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.BannedFirstWords, 1 error
@@ -1600,7 +1600,7 @@ A name of one word, as `process`, gets no report, because it can be a noun. Only
 - **Leave it off when** your team uses `get_` for all reads.
 - **Add it:** `no_get_from_storage(storage: ["simplifile"])`, from `dream_quality/rules/names`
 
-### A get_ function that reads a file, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A get_ function that reads a file, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_get_from_storage.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import simplifile
@@ -1616,7 +1616,7 @@ pub fn load_config(path: String) -> Result(String, simplifile.FileError) {
 }
 ```
 
-### The report for the read <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_get_from_storage.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the read <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_get_from_storage.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.NoGetFromStorage, 1 error
@@ -1633,7 +1633,7 @@ An entry is one function, as `simplifile.read`, or a whole module, as `simplifil
 - **Leave it off when** your field needs long names to be exact.
 - **Add it:** `max_name_words(max_words: 3)`, from `dream_quality/rules/names`
 
-### A long name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/max_name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A long name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/max_name_words.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged with `max_name_words(max_words: 3)`: the name has 4 words.
@@ -1647,7 +1647,7 @@ pub fn get_total(price: Int) -> Int {
 }
 ```
 
-### The report for the long name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/max_name_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the long name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/max_name_words.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.MaxNameWords, 1 error
@@ -1666,7 +1666,7 @@ Your team picks the number.
 - **Leave it off when** your team has no fixed list of verbs.
 - **Add it:** `listed_verb(verbs: ["create_*", "get_*", "set_*", "*_to_*"], named_types: ["Rule"])`, from `dream_quality/rules/names`
 
-### A name with no verb <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/listed_verb.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A name with no verb <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/listed_verb.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub type IntSetting {
@@ -1694,7 +1694,7 @@ pub fn get_depth(setting: IntSetting) -> Int {
 }
 ```
 
-### The report for the names <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/listed_verb.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the names <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/listed_verb.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Naming.ListedVerb, 2 errors
@@ -1714,7 +1714,7 @@ The rule reports a name only when it is sure. It leaves to a reader `main`, a na
 - **Leave it off when** the package is an app that nobody imports.
 - **Add it:** `module_doc()`, from `dream_quality/rules/docs`
 
-### A module with no module comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/module_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module with no module comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/module_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Gets the total of a cart.
@@ -1726,7 +1726,7 @@ pub fn get_total(prices: List(Int)) -> Int {
 }
 ```
 
-### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/module_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/module_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.ModuleDoc, 1 error
@@ -1743,7 +1743,7 @@ The report is on line 1. Add a `////` comment that says what the module is for. 
 - **Leave it off when** the package is an app that nobody imports.
 - **Add it:** `function_doc()`, from `dream_quality/rules/docs`
 
-### A function with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A function with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/function_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 //// The prices of a cart.
@@ -1765,7 +1765,7 @@ pub fn get_count(prices: List(Int)) -> Int {
 }
 ```
 
-### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/function_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/function_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.FunctionDoc, 1 error
@@ -1782,7 +1782,7 @@ A doc comment is the `///` lines before the function, after the definition befor
 - **Leave it off when** the package is an app that nobody imports.
 - **Add it:** `type_doc()`, from `dream_quality/rules/docs`
 
-### A type with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A type with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/type_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 //// The carts of a shop.
@@ -1797,7 +1797,7 @@ pub type Price =
   Int
 ```
 
-### The report for the type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/type_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/type_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.TypeDoc, 1 error
@@ -1814,7 +1814,7 @@ The rule checks custom types, opaque types and type aliases. It skips private ty
 - **Leave it off when** the names of the constructors say all that a user needs.
 - **Add it:** `constructor_doc()`, from `dream_quality/rules/docs`
 
-### A constructor with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A constructor with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/constructor_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 //// The states of an order.
@@ -1827,7 +1827,7 @@ pub type State {
 }
 ```
 
-### The report for the constructor <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/constructor_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the constructor <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/constructor_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.ConstructorDoc, 1 error
@@ -1844,7 +1844,7 @@ A doc comment on a field is inside the constructor, so it does not count for the
 - **Leave it off when** the package is an app that nobody imports.
 - **Add it:** `constant_doc()`, from `dream_quality/rules/docs`
 
-### A constant with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A constant with no doc comment <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/constant_doc.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 //// The taxes of a shop.
@@ -1855,7 +1855,7 @@ pub const food_tax = 7
 pub const book_tax = 5
 ```
 
-### The report for the constant <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/constant_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the constant <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/constant_doc.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.ConstantDoc, 1 error
@@ -1872,7 +1872,7 @@ The rule skips private constants, constants with `@internal`, and the modules un
 - **Leave it off when** your docs explain the functions in words, and the tests show the use.
 - **Add it:** `function_example()`, from `dream_quality/rules/docs`
 
-### A doc comment with no example <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A doc comment with no example <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/function_example.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 //// The prices of a cart.
@@ -1886,7 +1886,7 @@ pub fn get_total(prices: List(Int)) -> Int {
 }
 ```
 
-### The report for the example <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/function_example.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the example <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/function_example.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.FunctionExample, 1 error
@@ -1903,7 +1903,7 @@ The doc comment passes when it holds a line that starts a Gleam block, with thre
 - **Leave it off when** your docs have blocks of plain text with no language on purpose.
 - **Add it:** `fence_language()`, from `dream_quality/rules/docs`
 
-### The rules of the docs of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The rules of the docs of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/markdown_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/docs.{
@@ -1937,7 +1937,7 @@ pub fn get_docs_standards() -> Standards {
 }
 ```
 
-### A README with five problems <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_readme.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A README with five problems <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_readme.md"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```markdown
 # Shop
@@ -1955,7 +1955,7 @@ Run `gleam add shop` in your project.
 ## Roadmap
 ```
 
-### The report for the docs <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/docs.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the docs <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/docs.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Docs.GuideContents, 1 error
@@ -2076,7 +2076,7 @@ A path that ends with `/` is a folder, which must hold a file. A path with `*` i
 - **Leave it off when** your team keeps each private function next to the public function that uses it.
 - **Add it:** `part_order(order: [Imports, Types, PublicFunctions, PrivateFunctions])`, from `dream_quality/rules/modules`
 
-### A part out of order, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/part_order.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A part out of order, and the fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/part_order.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -2091,7 +2091,7 @@ pub type Cart {
 }
 ```
 
-### The report for the order <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/part_order.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the order <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/part_order.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Modules.PartOrder, 1 error
@@ -2111,7 +2111,7 @@ The parts are `Imports`, `Types` (custom types and type aliases), `Constants`, `
 - **Leave it off when** your package splits a big module into a module and a folder on purpose.
 - **Add it:** `no_module_and_folder()`, from `dream_quality/rules/modules`
 
-### A module and a folder with the same name: `src/shop/http.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module and a folder with the same name: `src/shop/http.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_module_and_folder.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: there is also a folder shop/http/.
@@ -2120,7 +2120,7 @@ pub fn send(body: String) -> String {
 }
 ```
 
-### A module and a folder with the same name: `src/shop/http/client.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_module_and_folder_client.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module and a folder with the same name: `src/shop/http/client.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_module_and_folder_client.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The client of shop/http.
@@ -2129,7 +2129,7 @@ pub fn create(host: String) -> String {
 }
 ```
 
-### The report for the module and the folder <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_module_and_folder.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the module and the folder <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_module_and_folder.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Modules.NoModuleAndFolder, 1 error
@@ -2146,7 +2146,7 @@ The rule reads all modules of `src` at one time, so its input is always all file
 - **Leave it off when** your package has a few hidden modules, and a folder for each adds nothing.
 - **Add it:** `internal_folders()`, from `dream_quality/rules/modules`
 
-### A hidden module with no folder of its job <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A hidden module with no folder of its job <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/internal_folders.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: move it to shop/internal/<job>/codec.
@@ -2155,7 +2155,7 @@ pub fn encode(price: Int) -> Int {
 }
 ```
 
-### The report for the hidden module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/internal_folders.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the hidden module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/internal_folders.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Modules.InternalFolders, 1 error
@@ -2172,7 +2172,7 @@ Only the `internal` folder of the package counts, as in `shop/internal/codec`. A
 - **Leave it off when** your team writes the module name on purpose, so that each call says where it comes from.
 - **Add it:** `no_needless_qualification()`, from `dream_quality/rules/modules`
 
-### A needless module name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A needless module name and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_needless_qualification.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/dict.{type Dict}
@@ -2204,7 +2204,7 @@ fn is_big_entry(key: Int, value: Int) -> Bool {
 }
 ```
 
-### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_needless_qualification.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the module name <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_needless_qualification.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Imports.NoNeedlessQualification, 1 error
@@ -2224,7 +2224,7 @@ These names clash: each name that the file gives anywhere (a function, a constan
 - **Leave it off when** each module can use each other module.
 - **Add it:** `forbidden_imports(modules: ["*/internal/**"]) |> set_include(["test/**"])`, from `dream_quality/rules/modules`
 
-### A test that imports hidden code <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/forbidden_imports.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A test that imports hidden code <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/forbidden_imports.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import shop/cart
@@ -2236,7 +2236,7 @@ pub fn adds_tax_test() -> Bool {
 }
 ```
 
-### The report for the import <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/forbidden_imports.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the import <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/forbidden_imports.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Imports.ForbiddenImports, 1 error
@@ -2253,7 +2253,7 @@ In a pattern, `*` stands for one part of the name and `**` for any number of par
 - **Leave it off when** your team does not mark the sections of a test.
 - **Add it:** `arrange_act_assert(functions: ["dream_test/unit.it"], sections: ["Arrange", "Act", "Assert"]) |> set_optional_sections(["Arrange"])`, from `dream_quality/rules/tests`
 
-### A test in one pipe and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/arrange_act_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A test in one pipe and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/arrange_act_assert.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -2292,7 +2292,7 @@ fn add(total: Int, price: Int) -> Int {
 }
 ```
 
-### The report for the test in one pipe <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/arrange_act_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the test in one pipe <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/arrange_act_assert.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Tests.ArrangeActAssert, 1 error
@@ -2313,7 +2313,7 @@ The call that a test checks and its assertion are not one pipe. The assertion ch
 - **Leave it off when** your assertions crash on failure, so a result is never lost.
 - **Add it:** `no_lost_assertion(assertions: ["dream_test/matchers.or_fail_with"])`, from `dream_quality/rules/tests`
 
-### A lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_lost_assertion.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_lost_assertion.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_test/matchers.{be_equal, or_fail_with, should}
@@ -2332,7 +2332,7 @@ pub fn adds() -> Result(AssertionResult, String) {
 }
 ```
 
-### The report for the lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_lost_assertion.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the lost assertion <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_lost_assertion.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Tests.NoLostAssertion, 1 error
@@ -2349,7 +2349,7 @@ An assertion is lost when a line follows it in the same block, or when `let _` t
 - **Leave it off when** your test package has no matchers that compare values.
 - **Add it:** `no_compared_bool(matchers: ["dream_test/matchers.be_true"], steps: ["dream_test/matchers.should"])`, from `dream_quality/rules/tests`
 
-### A compared Bool and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_compared_bool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A compared Bool and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_compared_bool.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_test/matchers.{be_equal, be_true, or_fail_with, should}
@@ -2372,7 +2372,7 @@ pub fn adds_with_values() -> Result(AssertionResult, String) {
 }
 ```
 
-### The report for the compared Bool <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_compared_bool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the compared Bool <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_compared_bool.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Tests.NoComparedBool, 1 error
@@ -2389,7 +2389,7 @@ test/no_compared_bool_test.gleam:6:3: [Tests.NoComparedBool] be_true gets a comp
 - **Leave it off when** your team keeps related matchers together.
 - **Add it:** `one_matcher_per_file(type_name: "dream_test/types.MatchResult")`, from `dream_quality/rules/tests`
 
-### Two matchers in one file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/one_matcher_per_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Two matchers in one file <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/one_matcher_per_file.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_test/types.{type MatchResult, MatchFailed, MatchOk}
@@ -2413,7 +2413,7 @@ pub fn extract_second(result: MatchResult(List(Int))) -> MatchResult(Int) {
 }
 ```
 
-### The report for the second matcher <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/one_matcher_per_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the second matcher <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/one_matcher_per_file.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Tests.OneMatcherPerFile, 1 error
@@ -2430,7 +2430,7 @@ A matcher is a public function that takes the type and returns it. The rule find
 - **Leave it off when** your team groups tests by behavior, not by module.
 - **Add it:** `test_file_for_module()`, from `dream_quality/rules/tests`
 
-### A module with no test file: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module with no test file: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/test_file_for_module.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: no file test/shop/cart_test.gleam.
@@ -2442,7 +2442,7 @@ pub fn get_total(prices: List(Int)) -> Int {
 }
 ```
 
-### A module with no test file: `test/shop/price_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/test_file_for_module_price_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module with no test file: `test/shop/price_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/test_file_for_module_price_test.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 pub fn main() -> Nil {
@@ -2450,7 +2450,7 @@ pub fn main() -> Nil {
 }
 ```
 
-### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/test_file_for_module.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the module <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/test_file_for_module.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Tests.TestFileForModule, 1 error
@@ -2467,7 +2467,7 @@ The rule reads all files at one time, so its input is always all files, and the 
 - **Leave it off when** your tests reach into the code on purpose.
 - **Add it:** `no_hidden_code()`, from `dream_quality/rules/tests`
 
-### A module with a hidden step: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_hidden_code_cart.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module with a hidden step: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_hidden_code_cart.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The total of the prices, for the page of the cart.
@@ -2485,7 +2485,7 @@ pub fn to_hidden(prices: List(Int)) -> Int {
 }
 ```
 
-### A test of the hidden step: `test/shop/cart_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_hidden_code.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A test of the hidden step: `test/shop/cart_test.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_hidden_code.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import shop/cart
@@ -2496,7 +2496,7 @@ pub fn hidden_total_test() {
 }
 ```
 
-### The report for the test <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_hidden_code.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the test <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_hidden_code.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Tests.NoHiddenCode, 1 error
@@ -2513,7 +2513,7 @@ The rule reads all modules at one time, `gleam.toml`, and the paths of the Erlan
 - **Leave it off when** your team writes small anonymous functions in its Erlang code.
 - **Add it:** `no_anonymous_fun()`, from `dream_quality/rules/erlang`
 
-### An anonymous function in Erlang <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_anonymous_fun.erl.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An anonymous function in Erlang <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_anonymous_fun.erl.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```erlang
 -module(shop_ffi).
@@ -2533,7 +2533,7 @@ format_label(Id) ->
     <<"#", (integer_to_binary(Id))/binary>>.
 ```
 
-### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_anonymous_fun.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the anonymous function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_anonymous_fun.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Erlang.NoAnonymousFun, 1 error
@@ -2550,7 +2550,7 @@ The rule reads each `.erl` file of the package. It reports `fun` with `(` after 
 - **Leave it off when** your team hides modules in other places with the line `internal_modules`.
 - **Add it:** `no_hidden_outside_internal()`, from `dream_quality/rules/hidden_modules`
 
-### A pattern that hides a module outside internal <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shop_hidden.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A pattern that hides a module outside internal <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shop_hidden.toml"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```toml
 name = "shop"
@@ -2560,7 +2560,7 @@ version = "1.0.0"
 internal_modules = ["$PACKAGE/internal/*", "$PACKAGE/web"]
 ```
 
-### The report for the pattern <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/hidden_outside_internal.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the pattern <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/hidden_outside_internal.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Modules.HiddenOutsideInternal, 1 error
@@ -2577,7 +2577,7 @@ The rule reads `gleam.toml` and the paths of the modules in `src`. It replaces `
 - **Leave it off when** your titles have no fixed form.
 - **Add it:** `commit_title(create_title_form(types: ["feat", "fix"], scope: NeedsScope))`, from `dream_quality/rules/git`
 
-### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The rules of Git messages <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/git_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
@@ -2600,7 +2600,7 @@ pub fn get_message_standards() -> Standards {
 
 The message `update the cart`, with only the section `## Why`, gets this report:
 
-### The report for a commit message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/git_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for a commit message <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/git_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.CommitSections, 1 error
@@ -2645,7 +2645,7 @@ The rule checks the better title again, and gives it only when it has no problem
 - **Leave it off when** the length of a title does not matter to you.
 - **Add it:** `title_length(max: 50)`, from `dream_quality/rules/git`
 
-### The title rules of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/title_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The title rules of a shop <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/title_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{title_end, title_length, title_pattern}
@@ -2663,7 +2663,7 @@ pub fn get_title_standards() -> Standards {
 
 The title `cart: fix the total of the cart when a coupon is gone again.` gets a problem of each of the three rules, here from the hook of a commit:
 
-### The report of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/title_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report of a title <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/title_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.TitleEnd, 1 error
@@ -2703,7 +2703,7 @@ A title passes when it matches one pattern of the list. A pattern is plain text,
 - **Leave it off when** the form of the body does not matter to you.
 - **Add it:** `blank_line_after_title()`, from `dream_quality/rules/git`
 
-### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The body rules of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/body_rules.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
@@ -2730,7 +2730,7 @@ feat(api)!: drop the v1 routes
 The v1 routes are gone, and each client of them must move to the v2 routes now.
 ```
 
-### The report of a body <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/body_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report of a body <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/body_rules.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.BlankLineAfterTitle, 1 error
@@ -2798,7 +2798,7 @@ The `commit-msg` hook sees the message before Git cleans it. What Git does then:
 
 When a heading of the list is a line that Git removes, the rule says so.
 
-#### The report for a removed heading <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/commit_sections_comment.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+#### The report for a removed heading <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/commit_sections_comment.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.CommitSections, 1 error
@@ -2817,7 +2817,7 @@ The hook knows that Git removes the line when the settings of the repository say
 - **Leave it off when** the order of the sections does not matter to you.
 - **Add it:** `commit_section_order(template)`, from `dream_quality/rules/git`
 
-### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### One template for the four rules <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/commit_template.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
@@ -2918,7 +2918,7 @@ Git judges paths, not patterns, so the rule asks Git about sample paths of each 
 
 Each report is true, but the rule does not prove that Git ignores every name of a pattern: a `.gitignore` that ignores `x.key` and not `secret.key` passes. Write the same patterns in the `.gitignore` as in the rule, and both rules hold.
 
-### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The secret files of a team <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/secret_files.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/git.{
@@ -2947,7 +2947,7 @@ pub fn get_secret_standards() -> Standards {
 }
 ```
 
-### The report for a package with a .env in Git <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/secret_files.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for a package with a .env in Git <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/secret_files.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Git.ForbiddenFiles, 1 error
@@ -2971,7 +2971,7 @@ The compiler gives the public API only: a function, type or constant of a hidden
 - **Leave it off when** your package builds functions for its users, such as a parser library that gives parsers.
 - **Add it:** `no_function_result()`, from `dream_quality/rules/api`
 
-### A function that returns a function, and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_function_result.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A function that returns a function, and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_function_result.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: the caller gets a function, and calls it again for the price.
@@ -2985,7 +2985,7 @@ pub fn get_taxed_price(price: Int, rate rate: Int) -> Int {
 }
 ```
 
-### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_function_result.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the function <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_function_result.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Api.NoFunctionResult, 1 error
@@ -3002,7 +3002,7 @@ The rule reads the type that the compiler gives, so it also sees a function type
 - **Leave it off when** your package only shows errors to a person, such as a script.
 - **Add it:** `no_text_error()`, from `dream_quality/rules/api`
 
-### A text error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_text_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A text error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_text_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: the caller can show the text, but cannot tell the cases apart.
@@ -3027,7 +3027,7 @@ pub fn read_amount(text: String) -> Result(Int, AmountError) {
 }
 ```
 
-### The report for the text error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_text_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the text error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_text_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Api.NoTextError, 1 error
@@ -3044,7 +3044,7 @@ Only the `String` of the prelude counts: a type with the name `String` in a modu
 - **Leave it off when** your team uses `Result(a, Nil)` for a value that is not there, as `list.key_find` does.
 - **Add it:** `no_nil_error()`, from `dream_quality/rules/api`
 
-### A Nil error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_nil_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A Nil error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_nil_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/option.{type Option, None, Some}
@@ -3066,7 +3066,7 @@ pub fn get_price(name: String) -> Option(Int) {
 }
 ```
 
-### The report for the Nil error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_nil_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the Nil error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_nil_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Api.NoNilError, 1 error
@@ -3083,7 +3083,7 @@ Only the `Nil` of the prelude counts.
 - **Leave it off when** never. A user cannot write the type of a value that the rule reports.
 - **Add it:** `no_hidden_type()`, from `dream_quality/rules/api`
 
-### A hidden type in a public function: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_hidden_type.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A hidden type in a public function: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_hidden_type.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import shop/internal/money.{type Money, Money}
@@ -3099,7 +3099,7 @@ pub fn get_total_cents(cents: Int) -> Int {
 }
 ```
 
-### The hidden module: `src/shop/internal/money.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_hidden_type_money.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The hidden module: `src/shop/internal/money.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_hidden_type_money.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// An amount of money. The module is hidden, under `internal`.
@@ -3108,7 +3108,7 @@ pub type Money {
 }
 ```
 
-### The report for the hidden type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_hidden_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the hidden type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_hidden_type.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Api.NoHiddenType, 1 error
@@ -3125,7 +3125,7 @@ The rule checks the parameters and the return type of each public function, the 
 - **Leave it off when** each package of your team keeps its own errors.
 - **Add it:** `shared_error(module:, name:, packages:)`, from `dream_quality/rules/api`
 
-### An error type that does not reach the shared type: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shared_error.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An error type that does not reach the shared type: `src/shop.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shared_error.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The cases of a cart that cannot be paid.
@@ -3143,7 +3143,7 @@ pub fn pay(items: Int) -> Result(Int, PayError) {
 }
 ```
 
-### The shared error type: `src/errors.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/shared_error_problem.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The shared error type: `src/errors.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/shared_error_problem.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// The error type that each package of the team shares.
@@ -3152,7 +3152,7 @@ pub type Problem {
 }
 ```
 
-### The report for the error type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/shared_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the error type <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/shared_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Api.SharedError, 1 error
@@ -3169,7 +3169,7 @@ The fix is a public function whose return type has the shared type, such as `pub
 - **Leave it off when** your team uses `@internal` to keep items out of the docs for other reasons.
 - **Add it:** `no_internal_attribute(allow: OpaqueTypeAccess)`, from `dream_quality/rules/modules`
 
-### The rule for a team whose packages do not call the hidden code of another package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/doc/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The rule for a team whose packages do not call the hidden code of another package <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/doc/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_quality/rules/modules.{
@@ -3188,7 +3188,7 @@ pub fn create_shop_standards() -> Standards {
 }
 ```
 
-### An item that can move: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An item that can move: `src/shop/cart.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_internal_attribute.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int
@@ -3201,7 +3201,7 @@ pub fn format_price(cents: Int) -> String {
 }
 ```
 
-### A module that uses it: `src/shop/receipt.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_internal_attribute_receipt.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A module that uses it: `src/shop/receipt.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_internal_attribute_receipt.gleam.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import shop/cart
@@ -3212,7 +3212,7 @@ pub fn get_line(cents: Int) -> String {
 }
 ```
 
-### A hidden module: `src/shop/internal/codec.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_internal_attribute_codec.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A hidden module: `src/shop/internal/codec.gleam` <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_internal_attribute_codec.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 /// Flagged: the module is hidden, so @internal does nothing.
@@ -3222,7 +3222,7 @@ pub fn decode(text: String) -> String {
 }
 ```
 
-### The report for the items <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_internal_attribute.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the items <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_internal_attribute.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Api.NoInternalAttribute, 2 errors
@@ -3244,7 +3244,7 @@ The modules that Gleam hides come from the line `internal_modules` of `gleam.tom
 - **Leave it off when** your package has no public function that returns a `Result` with an error type of its own.
 - **Add it:** `no_dropped_error()`, from `dream_quality/rules/errors`
 
-### A dropped error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_dropped_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A dropped error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_dropped_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/result.{unwrap}
@@ -3273,7 +3273,7 @@ pub fn get_price(text: String) -> Result(Int, PriceError) {
 }
 ```
 
-### The report for the dropped error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_dropped_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the dropped error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_dropped_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoDroppedError, 1 error
@@ -3290,7 +3290,7 @@ The functions that drop the error are `result.unwrap`, `result.lazy_unwrap`, `re
 - **Leave it off when** your package shows the values of its users, such as a test library.
 - **Add it:** `no_inspected_error()`, from `dream_quality/rules/errors`
 
-### An inspected error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/rules/no_inspected_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An inspected error and its fix <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/rules/no_inspected_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import gleam/int.{to_string}
@@ -3329,7 +3329,7 @@ pub fn tell_price(text: String) -> String {
 }
 ```
 
-### The report for the inspected error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.0/test/snippets/output/no_inspected_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The report for the inspected error <a href="https://github.com/TrustBound/dream_quality/blob/1.0.1/test/snippets/output/no_inspected_error.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Lint.NoInspectedError, 1 error
