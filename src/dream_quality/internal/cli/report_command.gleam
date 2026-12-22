@@ -4,7 +4,9 @@
 //// cannot run the code, and on a log of an older commit.
 
 import dream_quality/internal/files/root_paths.{get_folder}
-import dream_quality/internal/report/sarif_read.{parse_sarif}
+import dream_quality/internal/report/sarif_read.{
+  format_sarif_read_error, parse_sarif,
+}
 import dream_quality/reporter.{
   type Reporter, create_sarif_reporter, format_result,
 }
@@ -88,6 +90,7 @@ fn run_report_steps(
   )
   use run <- try(
     parse_sarif(text)
+    |> map_error(format_sarif_read_error)
     |> map_error(create_log_message(_, request.file)),
   )
   let shown = set_settings_listed(run, request.settings)
