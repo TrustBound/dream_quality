@@ -66,7 +66,9 @@ import dream_quality/internal/exceptions/file_exceptions.{
 }
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
-import dream_quality/internal/files/repository_files.{load_repository_files}
+import dream_quality/internal/files/repository_files.{
+  format_repository_files_error, load_repository_files,
+}
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/skipped_folders.{Read, Skipped, load_place}
 import dream_quality/internal/files/text_walk.{
@@ -1819,6 +1821,7 @@ fn load_rule_repository(
     start:,
     ignore_paths: rules |> flat_map(get_ignore_paths) |> unique,
   )
+  |> map_error(format_repository_files_error)
 }
 
 /// A rule of the repository counts the files that Git tracks, and has no

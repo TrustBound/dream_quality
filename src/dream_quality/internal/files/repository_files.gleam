@@ -19,6 +19,21 @@ import gleam/string.{
   utf_codepoint_to_int,
 }
 
+/// A failed Git operation during the repository scan.
+pub type RepositoryFilesError {
+  /// Git failed while listing tracked paths or additions.
+  ListingFailed(arguments: List(String), exit_code: Int, output: String)
+  /// Git could not check the supplied paths against ignore rules.
+  IgnoreCheckFailed(paths: List(String), exit_code: Int, output: String)
+}
+
+/// Preserve the original Git output for the command line.
+pub fn format_repository_files_error(error: RepositoryFilesError) -> String {
+  case error {
+    ListingFailed(output:, ..) | IgnoreCheckFailed(output:, ..) -> output
+  }
+}
+
 /// Reads the files of Git for the package of the repository. `start` says
 /// where the branch began, and `ignore_paths` holds the paths to ask Git
 /// about.
@@ -28,7 +43,7 @@ pub fn load_repository_files(
   repository: Repository,
   start start: BranchStart,
   ignore_paths ignore_paths: List(String),
-) -> Result(RepositoryFiles, String) {
+) -> Result(RepositoryFiles, RepositoryFilesError) {
   use tracked <- try(load_tracked_files(repository))
   use added <- try(load_added_files(repository, start:, tracked:))
   use ignored <- try(load_ignored_paths(repository, ignore_paths))
@@ -37,7 +52,9 @@ pub fn load_repository_files(
 
 /// The staged files when the run judges `HEAD`, or the files of the commit
 /// that it judges. A submodule, with the mode 160000, is not a file.
-fn load_tracked_files(repository: Repository) -> Result(List(String), String) {
+fn load_tracked_files(
+  repository: Repository,
+) -> Result(List(String), RepositoryFilesError) {
   let arguments = case repository.head {
     "HEAD" -> ["ls-files", "-s", "-z", "--full-name"]
     head -> ["ls-tree", "-r", "-z", "--full-tree", head]
@@ -67,7 +84,7 @@ fn load_added_files(
   repository: Repository,
   start start: BranchStart,
   tracked tracked: List(String),
-) -> Result(List(AddedFile), String) {
+) -> Result(List(AddedFile), RepositoryFilesError) {
   case start {
     OnBaseBranch -> Ok([])
     StartedAt(commit:, ..) -> {
@@ -141,7 +158,7 @@ fn set_kept(file: AddedFile, tracked: List(String)) -> AddedFile {
 fn load_ignored_paths(
   repository: Repository,
   paths: List(String),
-) -> Result(List(String), String) {
+) -> Result(List(String), RepositoryFilesError) {
   case filter(paths, is_plain_path) {
     [] -> Ok([])
     asked ->
@@ -157,7 +174,7 @@ fn load_ignored_paths(
 fn run_check_ignore(
   repository: Repository,
   given: List(String),
-) -> Result(List(String), String) {
+) -> Result(List(String), RepositoryFilesError) {
   case
     run_program(
       "git",
@@ -179,7 +196,7 @@ fn run_check_ignore(
         |> map(trim_repository_prefix(_, repository)),
       )
     #(1, _) -> Ok([])
-    #(_, output) -> Error(output)
+    #(code, output) -> Error(IgnoreCheckFailed(given, code, output))
   }
 }
 
@@ -232,7 +249,7 @@ fn trim_strict_prefix(path: String, prefix: String) -> Result(String, Nil) {
 fn run_git(
   repository: Repository,
   arguments: List(String),
-) -> Result(String, String) {
+) -> Result(String, RepositoryFilesError) {
   case
     run_program(
       "git",
@@ -241,7 +258,7 @@ fn run_git(
     )
   {
     #(0, output) -> Ok(output)
-    #(_, output) -> Error(output)
+    #(code, output) -> Error(ListingFailed(arguments, code, output))
   }
 }
 
