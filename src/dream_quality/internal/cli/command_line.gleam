@@ -37,7 +37,9 @@ import dream_quality/internal/baseline/branch.{
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
 }
-import dream_quality/internal/baseline/name_change.{save_renamed_baseline}
+import dream_quality/internal/baseline/name_change.{
+  format_rename_error, save_renamed_baseline,
+}
 import dream_quality/internal/checklist/commit_checklist.{run_commit_checklist}
 import dream_quality/internal/cli/arguments.{
   type Parsed, RecordCommand, RenameCommand, empty_parsed,
@@ -799,6 +801,7 @@ fn run_rename(standards: Standards, names: #(String, String)) -> CliOutcome {
         rules: list.map(standards.get_rules(standards), dream_quality.get_name),
         names:,
       )
+      |> map_error(format_rename_error)
       |> create_rename_outcome(standards)
     None -> stop_with_message(standards, no_baseline)
   }
