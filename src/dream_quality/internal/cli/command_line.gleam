@@ -29,10 +29,11 @@ import dream_quality/internal/baseline/baseline_update.{
   WriteWhenRecorded, apply_baseline,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, ChangedRules, GitFlags,
-  GitNotStarted, NoRepository, OnBaseBranch, SameRules, StartRulesUnreadable,
-  StartedAt, compare_rules, copy_commit, delete_copy, find_branch_start,
-  find_repository, load_repository, no_git_flags,
+  type BranchError, type BranchStart, type GitFlags, type Repository,
+  ChangedRules, GitFlags, GitNotStarted, NoRepository, OnBaseBranch, SameRules,
+  StartRulesUnreadable, StartedAt, compare_rules, copy_commit, delete_copy,
+  find_branch_start, find_repository, format_branch_error, load_repository,
+  no_git_flags,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -40,11 +41,15 @@ import dream_quality/internal/baseline/moves.{
 import dream_quality/internal/baseline/name_change.{
   format_rename_error, save_renamed_baseline,
 }
-import dream_quality/internal/checklist/commit_checklist.{run_commit_checklist}
+import dream_quality/internal/checklist/commit_checklist.{
+  type ChecklistError, format_checklist_error, run_commit_checklist,
+}
 import dream_quality/internal/cli/arguments.{
   type Parsed, RecordCommand, RenameCommand, empty_parsed,
 }
-import dream_quality/internal/cli/changed_files.{find_changed_files}
+import dream_quality/internal/cli/changed_files.{
+  find_changed_files, format_changed_files_error,
+}
 import dream_quality/internal/cli/diagnostics.{create_message_diagnostic}
 import dream_quality/internal/cli/files.{
   type Expansion, Expansion, get_canonical_path, get_repository_relative_path,
@@ -67,7 +72,8 @@ import dream_quality/internal/exceptions/file_exceptions.{
 import dream_quality/internal/files/discovery.{get_package_root}
 import dream_quality/internal/files/glob.{is_match}
 import dream_quality/internal/files/repository_files.{
-  format_repository_files_error, load_repository_files,
+  type RepositoryFilesError, format_repository_files_error,
+  load_repository_files,
 }
 import dream_quality/internal/files/rule_files
 import dream_quality/internal/files/skipped_folders.{Read, Skipped, load_place}
@@ -280,8 +286,13 @@ type RepositoryChecked {
   )
 }
 
+type RepositoryReadError {
+  StartFailed(cause: BranchError)
+  FilesFailed(cause: RepositoryFilesError)
+}
+
 type StartCopy {
-  StartCopy(root: Result(String, String), folder: String)
+  StartCopy(root: Result(String, BranchError), folder: String)
 }
 
 /// A run that can start: its package, and the paths of the command line.
@@ -350,7 +361,7 @@ pub fn run_with(arguments: List(String), standards: Standards) -> CliOutcome {
 /// and writes no file.
 pub fn run_standards(standards: Standards) -> RunResult {
   let #(_request, prepared) = create_run(empty_parsed, standards)
-  run_prepared(prepared)
+  run_prepared(prepared).0
 }
 
 /// `hook install` and `hook remove`, for the package of the standards.
@@ -512,10 +523,11 @@ fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
   case prepared, request.fix {
     Ok(ready), Some(flags) -> run_fix(ready.run, ready.targets, flags)
     _, _ -> {
-      let run = run_prepared(prepared) |> add_package_folder(request)
+      let #(checked, messages) = run_prepared(prepared)
+      let run = add_package_folder(checked, request)
       let #(outcome, asked) =
         create_run_outcome(run, request)
-        |> add_checklist_outcome(request:, prepared:)
+        |> add_checklist_outcome(messages:, prepared:)
       save_outcome_hook_lines(outcome, request:, standards:, asked:)
       |> save_run_log(run:, file: request.save_result)
     }
@@ -529,17 +541,17 @@ fn run_rules(parsed: Parsed, standards: Standards) -> CliOutcome {
 /// Returns the outcome, and whether the checklist alone failed it.
 fn add_checklist_outcome(
   outcome: CliOutcome,
-  request request: Request,
+  messages messages: Option(List(SourceMessage)),
   prepared prepared: Result(Prepared, RunResult),
 ) -> #(CliOutcome, Bool) {
-  case request.message, prepared {
-    Some(file), Ok(ready) ->
+  case messages, prepared {
+    Some(written), Ok(ready) ->
       run_commit_checklist(
         ready.run.standards,
-        file:,
+        messages: written,
         root: ready.run.root,
-        git: request.git,
-        tree: request.tree,
+        git: ready.run.request.git,
+        tree: ready.run.request.tree,
       )
       |> add_checklist(outcome, _)
     _, _ -> #(outcome, False)
@@ -548,16 +560,19 @@ fn add_checklist_outcome(
 
 fn add_checklist(
   outcome: CliOutcome,
-  checked: Result(Option(String), String),
+  checked: Result(Option(String), ChecklistError),
 ) -> #(CliOutcome, Bool) {
   case checked, outcome.exit_code {
-    _, 2 | Ok(None), _ -> #(outcome, False)
+    Ok(None), _ -> #(outcome, False)
     Ok(Some(text)), code -> #(
       CliOutcome(exit_code: 1, output: add_checklist_text(outcome.output, text)),
       code == 0,
     )
     Error(reason), _ -> #(
-      CliOutcome(exit_code: 2, output: outcome.output <> "\n" <> reason),
+      CliOutcome(
+        exit_code: 2,
+        output: outcome.output <> "\n" <> format_checklist_error(reason),
+      ),
       False,
     )
   }
@@ -637,41 +652,50 @@ fn save_outcome_hook_lines(
   }
 }
 
-/// The check of a run that can start, or the result of a run that stopped.
-fn run_prepared(prepared: Result(Prepared, RunResult)) -> RunResult {
+/// Return the checked message with the result so the checklist never reads
+/// a second version of it. A read failure already has a diagnostic.
+fn run_prepared(
+  prepared: Result(Prepared, RunResult),
+) -> #(RunResult, Option(List(SourceMessage))) {
   case prepared {
     Ok(ready) -> run_ready(ready)
-    Error(stopped) -> stopped
+    Error(stopped) -> #(stopped, None)
   }
 }
 
 /// The word `message` checks one commit message. Else the run checks the
 /// files of the package.
-fn run_ready(ready: Prepared) -> RunResult {
+fn run_ready(ready: Prepared) -> #(RunResult, Option(List(SourceMessage))) {
   case ready.run.request.message {
     Some(file) -> run_message(ready.run, file)
-    None -> run_check(ready.run, ready.targets)
+    None -> #(run_check(ready.run, ready.targets), None)
   }
 }
 
 /// The word `message`: the rules of messages check one commit message, as
 /// Git will commit it. No file of the package is read.
-fn run_message(run: PackageRun, file: String) -> RunResult {
+fn run_message(
+  run: PackageRun,
+  file: String,
+) -> #(RunResult, Option(List(SourceMessage))) {
   let read = load_message_file(file, root: run.root, git: run.request.git)
-  create_result(
-    request: run.request,
-    standards: run.standards,
-    rules: count_message_rules(
-      [],
-      rules: get_valid_rules(run.rules),
-      messages: result.unwrap(read, []),
-    ),
-    lint: LintRun(
-      ..empty_lint,
-      problems: find_written_message_problems(run, result.unwrap(read, [])),
-      diagnostics: get_read_diagnostics(read),
-    ),
-  )
+  let written = result.unwrap(read, [])
+  let checked =
+    create_result(
+      request: run.request,
+      standards: run.standards,
+      rules: count_message_rules(
+        [],
+        rules: get_valid_rules(run.rules),
+        messages: written,
+      ),
+      lint: LintRun(
+        ..empty_lint,
+        problems: find_written_message_problems(run, written),
+        diagnostics: get_read_diagnostics(read),
+      ),
+    )
+  #(checked, from_result(read))
 }
 
 /// The problems of the message that Git will commit. A `Nolint:` line of
@@ -1292,10 +1316,10 @@ fn find_changed_targets(run: PackageRun) -> Result(Prepared, RunResult) {
       base_branch: standards.get_base_branch(run.standards),
     )
   {
-    Error(message) ->
+    Error(reason) ->
       Error(
         stop_run(run.request, run.standards, [
-          create_message_diagnostic(message),
+          create_message_diagnostic(format_changed_files_error(reason)),
         ]),
       )
     Ok(changed) -> find_checked_targets(run, changed)
@@ -1768,7 +1792,9 @@ fn run_repository_check(
         problems: [],
         diagnostics: [],
         notes: [
-          "The rules of the repository did not read Git: " <> reason <> ".",
+          "The rules of the repository did not read Git: "
+          <> format_branch_error(reason)
+          <> ".",
         ],
         tracked: None,
       )
@@ -1781,7 +1807,7 @@ fn run_repository_check(
 }
 
 fn run_read_repository_rules(
-  read: Result(RepositoryFiles, String),
+  read: Result(RepositoryFiles, RepositoryReadError),
   rules rules: ValidRules,
 ) -> RepositoryChecked {
   case read {
@@ -1797,7 +1823,8 @@ fn run_read_repository_rules(
         problems: [],
         diagnostics: [
           create_message_diagnostic(
-            "The rules of the repository could not read Git: " <> reason,
+            "The rules of the repository could not read Git: "
+            <> format_repository_read_error(reason),
           ),
         ],
         notes: [],
@@ -1806,22 +1833,32 @@ fn run_read_repository_rules(
   }
 }
 
+fn format_repository_read_error(error: RepositoryReadError) -> String {
+  case error {
+    StartFailed(cause:) -> format_branch_error(cause)
+    FilesFailed(cause:) -> format_repository_files_error(cause)
+  }
+}
+
 fn load_rule_repository(
   run: PackageRun,
   repository repository: Repository,
   rules rules: List(Rule),
-) -> Result(RepositoryFiles, String) {
-  use start <- result.try(find_branch_start(
-    repository,
-    base_branch: standards.get_base_branch(run.standards),
-    who: "the rules of the repository",
-  ))
+) -> Result(RepositoryFiles, RepositoryReadError) {
+  use start <- result.try(
+    find_branch_start(
+      repository,
+      base_branch: standards.get_base_branch(run.standards),
+      who: "the rules of the repository",
+    )
+    |> map_error(StartFailed),
+  )
   load_repository_files(
     repository,
     start:,
     ignore_paths: rules |> flat_map(get_ignore_paths) |> unique,
   )
-  |> map_error(format_repository_files_error)
+  |> map_error(FilesFailed)
 }
 
 /// A rule of the repository counts the files that Git tracks, and has no
@@ -2155,7 +2192,7 @@ fn is_branch_writing(run: PackageRun, mode: BaselineMode) -> Bool {
 
 fn get_check_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
   case get_branch_start(run, "check") {
-    Error(message) -> create_check_stop(message)
+    Error(error) -> create_check_stop(format_branch_error(error))
     Ok(OnBaseBranch) ->
       BaselineSetup(
         CheckOnBaseBranch,
@@ -2174,7 +2211,7 @@ fn get_check_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
 fn get_branch_start(
   run: PackageRun,
   who: String,
-) -> Result(BranchStart, String) {
+) -> Result(BranchStart, BranchError) {
   use repository <- try(find_repository(run.root, given: run.request.git, who:))
   find_branch_start(
     repository,
@@ -2193,8 +2230,8 @@ fn get_write_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
     run.request.git.place
   {
     Ok(repository), _ -> get_branch_write_setup(run, repository, judging:)
-    Error(message), Some(_given) -> create_check_stop(message)
-    Error(message), None -> create_noted_setup(message, None)
+    Error(error), Some(_given) -> create_check_stop(format_branch_error(error))
+    Error(error), None -> create_noted_setup(format_branch_error(error), None)
   }
 }
 
@@ -2222,7 +2259,7 @@ fn get_branch_write_setup(
     Ok(StartedAt(commit:, repository:)) ->
       copy_start(commit, repository:, who: "The run")
       |> create_write_branch_setup(run, copy: _, judging:)
-    Error(message) -> create_noted_setup(message, None)
+    Error(error) -> create_noted_setup(format_branch_error(error), None)
   }
 }
 
@@ -2256,7 +2293,8 @@ fn create_check_branch_setup(
   judging judging: Judging,
 ) -> BaselineSetup {
   case copy.root {
-    Error(message) ->
+    Error(error) -> {
+      let message = format_branch_error(error)
       BaselineSetup(
         CompareOnly,
         [create_check_diagnostic(message)],
@@ -2265,6 +2303,7 @@ fn create_check_branch_setup(
         NoStartNumbers(message),
         [],
       )
+    }
     Ok(root) -> load_check_setup(run, root:, folder: copy.folder, judging:)
   }
 }
@@ -2328,7 +2367,8 @@ fn create_write_branch_setup(
   judging judging: Judging,
 ) -> BaselineSetup {
   case copy.root {
-    Error(message) -> create_noted_setup(message, Some(copy.folder))
+    Error(error) ->
+      create_noted_setup(format_branch_error(error), Some(copy.folder))
     Ok(root) -> load_write_setup(run, root:, folder: copy.folder, judging:)
   }
 }

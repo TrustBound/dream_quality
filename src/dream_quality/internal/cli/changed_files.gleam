@@ -5,25 +5,39 @@
 //// too. A deleted file does not, and a moved file counts at its new path.
 
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type Repository, OnBaseBranch, StartedAt, find_branch_start,
-  find_repository, no_git_flags, run_git_query, run_in_repository,
+  type BranchError, type BranchStart, type Repository, OnBaseBranch, StartedAt,
+  find_branch_start, find_repository, format_branch_error, no_git_flags,
+  run_git_query, run_in_repository,
 }
 import gleam/list.{append, filter, map, sort, unique}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map_error, try}
 import gleam/string.{compare, drop_start, length, split, starts_with}
 
+/// Where discovery of the changed paths stopped.
+pub type ChangedFilesError {
+  /// Git could not identify the repository, branch point or head.
+  BranchLookupFailed(cause: BranchError)
+  /// Git could not list the paths to check.
+  PathsFailed(cause: BranchError)
+}
+
 /// The paths of the changed files of the package in `root`, from its root,
 /// such as `src/shop/cart.gleam`, sorted.
 ///
-/// Returns a message for the person when Git cannot answer: no repository,
-/// or no base branch to compare with.
+/// Keep the Git failure until the command issues its diagnostic.
 pub fn find_changed_files(
   root: String,
   base_branch base_branch: String,
-) -> Result(List(String), String) {
-  use repository <- try(find_repository(root, given: no_git_flags, who:))
-  use start <- try(find_branch_start(repository, base_branch:, who:))
+) -> Result(List(String), ChangedFilesError) {
+  use repository <- try(
+    find_repository(root, given: no_git_flags, who:)
+    |> map_error(BranchLookupFailed),
+  )
+  use start <- try(
+    find_branch_start(repository, base_branch:, who:)
+    |> map_error(BranchLookupFailed),
+  )
   use tracked <- try(find_tracked(repository, start))
   use untracked <- try(
     run_git_paths(repository, [
@@ -43,6 +57,17 @@ pub fn find_changed_files(
   |> Ok
 }
 
+/// Describe a changed-file failure in a command diagnostic.
+pub fn format_changed_files_error(error: ChangedFilesError) -> String {
+  case error {
+    BranchLookupFailed(cause:) -> format_branch_error(cause)
+    PathsFailed(cause:) ->
+      who
+      <> " cannot read the changed files from Git: "
+      <> format_branch_error(cause)
+  }
+}
+
 const who = "changed"
 
 /// The tracked files that differ from the start: from the commit where the
@@ -51,7 +76,7 @@ const who = "changed"
 fn find_tracked(
   repository: Repository,
   start: BranchStart,
-) -> Result(List(String), String) {
+) -> Result(List(String), ChangedFilesError) {
   use head <- try(load_head_commit(repository))
   find_started_files(start, head:, repository:)
 }
@@ -61,7 +86,7 @@ fn find_started_files(
   start: BranchStart,
   head head: Option(String),
   repository repository: Repository,
-) -> Result(List(String), String) {
+) -> Result(List(String), ChangedFilesError) {
   case start, head {
     StartedAt(commit:, ..), _ -> find_different(repository, commit)
     OnBaseBranch, Some(_commit) -> find_different(repository, repository.head)
@@ -82,7 +107,7 @@ fn find_started_files(
 fn find_different(
   repository: Repository,
   commit: String,
-) -> Result(List(String), String) {
+) -> Result(List(String), ChangedFilesError) {
   run_git_paths(repository, [
     "diff",
     "-z",
@@ -96,13 +121,16 @@ fn find_different(
 }
 
 /// The commit of the head, or `None` before the first commit.
-fn load_head_commit(repository: Repository) -> Result(Option(String), String) {
+fn load_head_commit(
+  repository: Repository,
+) -> Result(Option(String), ChangedFilesError) {
   run_git_query(repository, [
     "rev-parse",
     "--verify",
     "--quiet",
     repository.head <> "^{commit}",
   ])
+  |> map_error(BranchLookupFailed)
 }
 
 /// The folder of the package in the repository, or the whole repository.
@@ -119,19 +147,15 @@ fn get_pathspec(repository: Repository) -> String {
 fn run_git_paths(
   repository: Repository,
   arguments: List(String),
-) -> Result(List(String), String) {
+) -> Result(List(String), ChangedFilesError) {
   run_in_repository(repository, ["--literal-pathspecs", ..arguments])
   |> result.map(split(_, "\u{0}"))
   |> result.map(filter(_, is_path))
-  |> map_error(create_git_message)
+  |> map_error(PathsFailed)
 }
 
 fn is_path(text: String) -> Bool {
   text != ""
-}
-
-fn create_git_message(output: String) -> String {
-  who <> " cannot read the changed files from Git: " <> output
 }
 
 /// The path from the root of the package, for a path inside it.

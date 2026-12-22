@@ -18,6 +18,44 @@ import gleam/string.{
 }
 import simplifile.{type FileError, Enoent, delete, get_files, read}
 
+/// Structured reasons for failure while locating a branch or its files.
+pub type BranchError {
+  /// Git could not locate the working tree.
+  RepositoryUnavailable(who: String, cause: RepositoryError)
+  /// The named comparison branch does not exist locally or on origin.
+  BaseMissing(who: String, name: String)
+  /// The merge head file could not be read.
+  MergeFileFailed(cause: Failure)
+  /// A command failed during a specific branch operation.
+  BranchCommandFailed(operation: Operation, cause: Failure)
+  /// Attach the branch operation to a lower-level failure.
+  OperationFailed(operation: Operation, cause: BranchError)
+  /// A command returned output that the caller normally uses verbatim.
+  CommandOutput(
+    program: String,
+    arguments: List(String),
+    folder: String,
+    exit_code: Int,
+    output: String,
+  )
+}
+
+/// The operation for which Git or the copy program failed.
+pub type Operation {
+  /// Run a command for the caller.
+  RunProgram
+  /// Check for a reference.
+  CheckReference(who: String, reference: String)
+  /// Read the current branch name.
+  CurrentBranch(who: String)
+  /// Locate MERGE_HEAD.
+  MergePath(who: String)
+  /// Locate the branch point.
+  MergeBase(who: String, reference: String)
+  /// Copy the branch point to a temporary folder.
+  CopyStart(who: String)
+}
+
 /// The Git repository of a package, and how to reach it.
 pub type Repository {
   Repository(
@@ -89,20 +127,40 @@ pub type RulesComparison {
 /// The flags of a run that names no Git folder, commit or branch.
 pub const no_git_flags = GitFlags(place: None, head: None, branch: None)
 
+/// Render a branch failure only for a command or reporter.
+pub fn format_branch_error(error: BranchError) -> String {
+  case error {
+    RepositoryUnavailable(who:, cause:) -> format_repository_error(cause, who:)
+    BaseMissing(who:, name:) ->
+      who
+      <> " finds no branch "
+      <> name
+      <> " and no origin/"
+      <> name
+      <> " to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0"
+    MergeFileFailed(cause:) -> format_failure(cause)
+    BranchCommandFailed(operation:, cause:) ->
+      format_operation(operation) <> format_failure(cause)
+    CommandOutput(output:, ..) -> trim(output)
+    OperationFailed(operation:, cause:) ->
+      format_operation(operation) <> format_branch_error(cause)
+  }
+}
+
 /// Finds the Git repository of the package in `root`. When `given` has a
 /// place, the Git folder and the path of the package in the repository
 /// come from the command line, as the Git hooks give them, and `root` can
 /// be a copy of the package outside the repository. A relative Git folder
 /// is relative to the folder where the run started.
 ///
-/// Returns a message that starts with `who` when there is no repository.
+/// Keeps `who` and the repository error together when discovery fails.
 pub fn find_repository(
   root: String,
   given given: GitFlags,
   who who: String,
-) -> Result(Repository, String) {
+) -> Result(Repository, BranchError) {
   load_repository(root, given:)
-  |> map_error(format_repository_error(_, who:))
+  |> map_error(RepositoryUnavailable(who, _))
 }
 
 /// The repository of the package, or what Git said instead.
@@ -147,13 +205,13 @@ pub fn format_repository_error(
 /// gives it. A repository with no commit yet is like the base branch: there
 /// is nothing to compare with.
 ///
-/// Returns a message that starts with `who` when Git has no commit where
-/// the branch began. A check must not pass when it cannot compare.
+/// A missing branch point keeps the operation, `who` and the Git failure.
+/// A check must not pass when it cannot compare.
 pub fn find_branch_start(
   repository: Repository,
   base_branch base_branch: String,
   who who: String,
-) -> Result(BranchStart, String) {
+) -> Result(BranchStart, BranchError) {
   use found <- try(load_commit_presence(repository, repository.head, who:))
   case found {
     True -> find_named_start(repository, base_branch:, who:)
@@ -212,7 +270,7 @@ pub fn copy_commit(
   repository repository: Repository,
   folder folder: String,
   who who: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   use _copied <- try(
     run_text(
       "sh",
@@ -226,10 +284,7 @@ pub fn copy_commit(
       ],
       folder: repository.folder,
     )
-    |> map_error(create_message(
-      _,
-      who <> " cannot copy the commit where the branch began: ",
-    )),
+    |> map_error(OperationFailed(CopyStart(who), _)),
   )
   Ok(folder <> "/" <> repository.prefix)
 }
@@ -239,7 +294,7 @@ pub fn copy_commit(
 pub fn run_in_repository(
   repository: Repository,
   arguments: List(String),
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   run_text(
     "git",
     arguments: get_git_arguments(repository, arguments),
@@ -254,7 +309,7 @@ pub fn run_in_repository(
 pub fn run_git_query(
   repository: Repository,
   arguments: List(String),
-) -> Result(Option(String), String) {
+) -> Result(Option(String), BranchError) {
   let arguments = get_git_arguments(repository, arguments)
   run_program("git", arguments:, folder: repository.folder)
   |> create_query_answer(arguments:, folder: repository.folder)
@@ -356,7 +411,7 @@ fn find_start(
   repository: Repository,
   base_branch base_branch: String,
   who who: String,
-) -> Result(BranchStart, String) {
+) -> Result(BranchStart, BranchError) {
   use reference <- try(find_base_reference(repository, base_branch:, who:))
   use heads <- try(get_merge_heads(repository, who))
   use commit <- try(
@@ -366,10 +421,7 @@ fn find_start(
       repository.head,
       ..heads
     ])
-    |> map_error(create_message(
-      _,
-      who <> " finds no commit where this branch began on " <> reference <> ": ",
-    )),
+    |> map_error(OperationFailed(MergeBase(who, reference), _)),
   )
   Ok(StartedAt(commit:, repository:))
 }
@@ -381,7 +433,7 @@ fn find_start(
 fn get_merge_heads(
   repository: Repository,
   who: String,
-) -> Result(List(String), String) {
+) -> Result(List(String), BranchError) {
   case repository.head {
     "HEAD" -> load_merge_heads(repository, who)
     _ -> Ok([])
@@ -391,7 +443,7 @@ fn get_merge_heads(
 fn load_merge_heads(
   repository: Repository,
   who: String,
-) -> Result(List(String), String) {
+) -> Result(List(String), BranchError) {
   use path <- try(
     run_in_repository(repository, [
       "rev-parse",
@@ -399,7 +451,7 @@ fn load_merge_heads(
       "--git-path",
       "MERGE_HEAD",
     ])
-    |> map_error(create_message(_, who <> " cannot find the merge in Git: ")),
+    |> map_error(OperationFailed(MergePath(who), _)),
   )
   read(path) |> create_merge_heads(path:)
 }
@@ -408,11 +460,11 @@ fn load_merge_heads(
 fn create_merge_heads(
   read: Result(String, FileError),
   path path: String,
-) -> Result(List(String), String) {
+) -> Result(List(String), BranchError) {
   case read {
     Ok(text) -> Ok(split_lines(text))
     Error(Enoent) -> Ok([])
-    Error(cause) -> Error(format_failure(ReadFailed(path, cause)))
+    Error(cause) -> Error(MergeFileFailed(ReadFailed(path, cause)))
   }
 }
 
@@ -501,7 +553,7 @@ fn find_base_reference(
   repository: Repository,
   base_branch base_branch: String,
   who who: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   use local <- try(load_commit_presence(repository, base_branch, who:))
   use remote <- try(load_commit_presence(
     repository,
@@ -516,19 +568,11 @@ fn validate_base_reference(
   remote remote: Bool,
   base_branch base_branch: String,
   who who: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   case local, remote {
     True, _ -> Ok(base_branch)
     False, True -> Ok("origin/" <> base_branch)
-    False, False ->
-      Error(
-        who
-        <> " finds no branch "
-        <> base_branch
-        <> " and no origin/"
-        <> base_branch
-        <> " to compare with. Fetch it first, or give the base branch with --base=<branch>. In CI, fetch the whole history, such as with fetch-depth: 0",
-      )
+    False, False -> Error(BaseMissing(who, base_branch))
   }
 }
 
@@ -538,7 +582,7 @@ fn load_commit_presence(
   repository: Repository,
   reference: String,
   who who: String,
-) -> Result(Bool, String) {
+) -> Result(Bool, BranchError) {
   let arguments =
     get_git_arguments(repository, [
       "rev-parse",
@@ -563,24 +607,15 @@ fn create_commit_presence(
   reference reference: String,
   folder folder: String,
   who who: String,
-) -> Result(Bool, String) {
+) -> Result(Bool, BranchError) {
   case ran {
     #(0, _output) -> Ok(True)
     #(1, _output) -> Ok(False)
     #(exit_code, output) ->
-      Error(
-        who
-        <> " cannot ask Git for "
-        <> reference
-        <> ": "
-        <> format_failure(RunFailed(
-          program: "git",
-          arguments:,
-          folder:,
-          exit_code:,
-          output:,
-        )),
-      )
+      Error(BranchCommandFailed(
+        CheckReference(who, reference),
+        RunFailed(program: "git", arguments:, folder:, exit_code:, output:),
+      ))
   }
 }
 
@@ -698,26 +733,23 @@ fn get_git_arguments(
   }
 }
 
-/// Runs a program in the folder. Gives its output without the last new
-/// line, or its output as the error when it fails.
+/// Trims successful output and keeps the complete cause of a failed command.
 fn run_text(
   program: String,
   arguments arguments: List(String),
   folder folder: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   run_bytes(program, arguments:, folder:)
-  |> apply_to_both(trim)
+  |> map_result(trim)
 }
 
-/// The output of a program with each byte as it is: `Ok` when its exit
-/// code is 0. A failure gives the words of the program, or, when it
-/// printed nothing, the command and its exit code: a cause is never
-/// empty.
+/// Keeps the original bytes on success. On failure, keeps the command,
+/// folder and exit code, including when the program printed nothing.
 fn run_bytes(
   program: String,
   arguments arguments: List(String),
   folder folder: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   run_program(program, arguments:, folder:)
   |> create_run_bytes(program:, arguments:, folder:)
 }
@@ -727,34 +759,30 @@ fn create_run_bytes(
   program program: String,
   arguments arguments: List(String),
   folder folder: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   case ran, trim(ran.1) {
     #(0, output), _ -> Ok(output)
     #(exit_code, output), "" ->
-      Error(
-        format_failure(RunFailed(
-          program:,
-          arguments:,
-          folder:,
-          exit_code:,
-          output:,
-        )),
-      )
-    #(_exit_code, output), _ -> Error(output)
+      Error(BranchCommandFailed(
+        RunProgram,
+        RunFailed(program:, arguments:, folder:, exit_code:, output:),
+      ))
+    #(exit_code, output), _ ->
+      Error(CommandOutput(program:, arguments:, folder:, exit_code:, output:))
   }
 }
 
-fn apply_to_both(
-  found: Result(String, String),
-  change: fn(String) -> String,
-) -> Result(String, String) {
-  found |> map_result(change) |> map_error(change)
-}
-
-/// The message of a failed Git command: what `check` could not do, then
-/// what Git said.
-fn create_message(output: String, intro: String) -> String {
-  intro <> output
+fn format_operation(operation: Operation) -> String {
+  case operation {
+    RunProgram -> ""
+    CheckReference(who:, reference:) ->
+      who <> " cannot ask Git for " <> reference <> ": "
+    CurrentBranch(who:) -> who <> " cannot read the branch from Git: "
+    MergePath(who:) -> who <> " cannot find the merge in Git: "
+    MergeBase(who:, reference:) ->
+      who <> " finds no commit where this branch began on " <> reference <> ": "
+    CopyStart(who:) -> who <> " cannot copy the commit where the branch began: "
+  }
 }
 
 @external(erlang, "dream_quality_fix", "run_program")
@@ -776,7 +804,7 @@ fn find_named_start(
   repository: Repository,
   base_branch base_branch: String,
   who who: String,
-) -> Result(BranchStart, String) {
+) -> Result(BranchStart, BranchError) {
   use current <- try(load_current_branch(repository, who))
   case current == base_branch {
     True -> Ok(OnBaseBranch)
@@ -787,15 +815,12 @@ fn find_named_start(
 fn load_current_branch(
   repository: Repository,
   who: String,
-) -> Result(String, String) {
+) -> Result(String, BranchError) {
   case repository.branch {
     Some(name) -> Ok(name)
     None ->
       run_in_repository(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
-      |> map_error(create_message(
-        _,
-        who <> " cannot read the branch from Git: ",
-      ))
+      |> map_error(OperationFailed(CurrentBranch(who), _))
   }
 }
 
@@ -832,19 +857,14 @@ fn create_query_answer(
   ran: #(Int, String),
   arguments arguments: List(String),
   folder folder: String,
-) -> Result(Option(String), String) {
+) -> Result(Option(String), BranchError) {
   case ran {
     #(0, output) -> Ok(Some(trim(output)))
     #(1, _output) -> Ok(None)
     #(exit_code, output) ->
-      Error(
-        format_failure(RunFailed(
-          program: "git",
-          arguments:,
-          folder:,
-          exit_code:,
-          output:,
-        )),
-      )
+      Error(BranchCommandFailed(
+        RunProgram,
+        RunFailed(program: "git", arguments:, folder:, exit_code:, output:),
+      ))
   }
 }

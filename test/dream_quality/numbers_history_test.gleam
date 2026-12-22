@@ -5,11 +5,13 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   BaselineStandards, CommitChecklistStandards, MissingFilesRule, NoNestedCase,
-  Printed, RootedStandards, run_in_vm,
+  Printed, RootedStandards, run_in_vm, run_in_vm_with,
 }
 import fixtures/git_branches.{commit_all, read_commit, run_git}
 import fixtures/packages.{create_empty_directory}
-import fixtures/projects.{create_package_with, start_repository}
+import fixtures/projects.{
+  create_package_with, save_failing_program, start_repository,
+}
 import gleam/list.{first, length}
 import gleam/result.{map, unwrap}
 import gleam/string.{contains, repeat, replace, slice, split, split_once}
@@ -20,6 +22,70 @@ import simplifile.{
 pub fn tests() -> TestSuite {
   describe("the word numbers", [
     group("the history of a branch", [
+      it("reports why Git could not read the commit", fn() {
+        // Arrange
+        let root =
+          create_package_with("nh-failed-id", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        start_repository(root)
+        let environment =
+          save_failing_program(
+            "build/test-cli-nh-failed-id-bin",
+            program: "git",
+            failing: "rev-parse HEAD",
+            exit_code: 128,
+            output: "no commit",
+          )
+        let expected = Printed(exit_code: 2, output: "no commit", errors: "")
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["numbers", root],
+            standards: BaselineStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the exact command response")
+      }),
+      it("reports why Git could not read the commit date", fn() {
+        // Arrange
+        let root =
+          create_package_with("nh-failed-date", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        start_repository(root)
+        let environment =
+          save_failing_program(
+            "build/test-cli-nh-failed-date-bin",
+            program: "git",
+            failing: "log -1 --format=%cs HEAD",
+            exit_code: 128,
+            output: "no date",
+          )
+        let expected = Printed(exit_code: 2, output: "no date", errors: "")
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["numbers", root],
+            standards: BaselineStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the exact command response")
+      }),
       it("names the cause when it cannot read history.jsonl", fn() {
         // Arrange
         let root =

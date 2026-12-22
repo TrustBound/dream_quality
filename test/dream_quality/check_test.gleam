@@ -19,7 +19,8 @@ import fixtures/init_folders.{
 }
 import fixtures/packages.{get_current_directory}
 import fixtures/projects.{
-  create_package_with, start_empty_repository, start_repository,
+  create_package_with, save_failing_program, start_empty_repository,
+  start_repository,
 }
 import fixtures/stand_in_git.{load_git_questions, save_git_stand_in}
 import gleam/string.{contains, drop_start, slice}
@@ -31,6 +32,178 @@ import snippets/doc/check_states.{create_checked_run, describe_check}
 
 pub fn tests() -> TestSuite {
   describe("check", [
+    group("Git failures during branch discovery", [
+      it("retains the cause when Git cannot read the current branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-failed-branch", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let environment =
+          save_failing_program(
+            "build/test-cli-ck-failed-branch-bin",
+            program: "git",
+            failing: "rev-parse --abbrev-ref HEAD",
+            exit_code: 128,
+            output: "fixture could not read repository state",
+          )
+        let expected =
+          Printed(
+            exit_code: 2,
+            output: "check cannot read the branch from Git: fixture could not read repository state\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+            errors: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the exact command response")
+      }),
+      it(
+        "names the command when Git cannot read the current branch and gives only whitespace",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-empty-branch", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          let environment =
+            save_failing_program(
+              "build/test-cli-ck-empty-branch-bin",
+              program: "git",
+              failing: "rev-parse --abbrev-ref HEAD",
+              exit_code: 128,
+              output: "   \n",
+            )
+          let expected =
+            Printed(
+              exit_code: 2,
+              output: "check cannot read the branch from Git: git rev-parse --abbrev-ref HEAD in "
+                <> get_current_directory()
+                <> "/"
+                <> root
+                <> " ended with the exit code 128, and printed nothing\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+              errors: "",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: ["check"],
+              standards: BaselineStandards(root:),
+              environment:,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the exact command response")
+        },
+      ),
+      it("retains the cause when Git cannot locate the pending merge", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-failed-merge", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let environment =
+          save_failing_program(
+            "build/test-cli-ck-failed-merge-bin",
+            program: "git",
+            failing: "rev-parse --path-format=absolute --git-path MERGE_HEAD",
+            exit_code: 128,
+            output: "fixture could not read repository state",
+          )
+        let expected =
+          Printed(
+            exit_code: 2,
+            output: "check cannot find the merge in Git: fixture could not read repository state\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+            errors: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the exact command response")
+      }),
+      it(
+        "names the command when Git cannot locate the pending merge and gives no output",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ck-empty-merge", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+          start_repository(root)
+          start_branch(root, "feature")
+          let environment =
+            save_failing_program(
+              "build/test-cli-ck-empty-merge-bin",
+              program: "git",
+              failing: "rev-parse --path-format=absolute --git-path MERGE_HEAD",
+              exit_code: 128,
+              output: "",
+            )
+          let expected =
+            Printed(
+              exit_code: 2,
+              output: "check cannot find the merge in Git: git rev-parse --path-format=absolute --git-path MERGE_HEAD in "
+                <> get_current_directory()
+                <> "/"
+                <> root
+                <> " ended with the exit code 128, and printed nothing\n\nOff: Lint.NoPanic\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+              errors: "",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: ["check"],
+              standards: BaselineStandards(root:),
+              environment:,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the exact command response")
+        },
+      ),
+    ]),
     group("the question to Git about its variables", [
       it("asks Git for its variables one time in a run", fn() {
         // Arrange

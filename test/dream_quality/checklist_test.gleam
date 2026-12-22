@@ -19,20 +19,21 @@ import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
   ChecklistElsewhereStandards, ChecklistStandards, CommitChecklistStandards,
-  PlainCommitChecklistStandards, run_in_vm,
+  PlainCommitChecklistStandards, Printed, run_in_vm, run_in_vm_with,
 }
 import fixtures/git_branches.{commit_all, read_commit, run_git}
 import fixtures/init_folders.{save_nested}
-import fixtures/packages.{create_read_only_folder}
+import fixtures/packages.{create_read_only_folder, get_current_directory}
 import fixtures/projects.{
-  create_package_with, start_empty_repository, start_repository,
+  create_package_with, save_failing_program, start_empty_repository,
+  start_repository,
 }
 import glance.{UnexpectedToken}
 import gleam/list.{map}
 import gleam/string.{contains, starts_with}
 import glexer.{Position}
 import glexer/token.{Pub}
-import simplifile.{is_file, read}
+import simplifile.{Enoent, describe_error, is_file, read}
 import snippets/doc/reader_rule.{
   ask_at_each_commit, comments_are_true, get_answers, get_moment, get_steps,
   get_template, is_checked_by_reader,
@@ -1177,6 +1178,126 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("the checklist of a commit", [
+      it(
+        "reports a missing commit message once when the checklist is enabled",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("cl-commit-no-message", [
+              #("README.md", "# Shop\n"),
+            ])
+          start_repository(root)
+          let file = root <> "/missing.txt"
+          let expected =
+            Printed(
+              exit_code: 2,
+              output: "message cannot read "
+                <> file
+                <> ": "
+                <> describe_error(Enoent),
+              errors: "",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm(
+              arguments: ["message", file],
+              standards: CommitChecklistStandards(root:),
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected one diagnostic with the file and the cause")
+        },
+      ),
+      it("reports why Git could not read the current commit tree", fn() {
+        // Arrange
+        let root =
+          create_package_with("cl-failed-tree", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        start_repository(root)
+        let tree = read_commit(root, "HEAD^{tree}")
+        save_nested(root <> "/msg.txt", "fix: the price\n")
+        let environment =
+          save_failing_program(
+            "build/test-cli-cl-failed-tree-bin",
+            program: "git",
+            failing: "rev-parse -q --verify HEAD^{tree}",
+            exit_code: 128,
+            output: "no tree",
+          )
+        let expected =
+          Printed(
+            exit_code: 2,
+            output: "Off: Lint.NoPanic\nNo problems.\ngit rev-parse -q --verify HEAD^{tree} in "
+              <> get_current_directory()
+              <> "/"
+              <> root
+              <> " ended with the exit code 128: no tree",
+            errors: "",
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["message", root <> "/msg.txt", "--tree=" <> tree],
+            standards: CommitChecklistStandards(root:),
+            environment:,
+          )
+
+        // Assert
+        outcome
+        |> should
+        |> be_equal(expected)
+        |> or_fail_with("Expected the exact command response")
+      }),
+      it(
+        "reports why Git could not create the empty tree for the first commit",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("cl-failed-empty", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          start_repository(root)
+          let tree = read_commit(root, "HEAD^{tree}")
+          run_git(root, ["update-ref", "-d", "HEAD"])
+          save_nested(root <> "/msg.txt", "fix: the price\n")
+          let environment =
+            save_failing_program(
+              "build/test-cli-cl-failed-empty-bin",
+              program: "git",
+              failing: "hash-object -t tree /dev/null",
+              exit_code: 128,
+              output: "no empty tree",
+            )
+          let expected =
+            Printed(
+              exit_code: 2,
+              output: "Off: Lint.NoPanic\nNo problems.\nno empty tree",
+              errors: "",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: ["message", root <> "/msg.txt", "--tree=" <> tree],
+              standards: CommitChecklistStandards(root:),
+              environment:,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the exact command response")
+        },
+      ),
       it("shows the items that fit the staged files", fn() {
         // Arrange
         let root =

@@ -6,11 +6,12 @@
 //// code that does not compile, adds a line with no rule: "Not measured".
 
 import dream_quality/internal/baseline/branch.{
-  find_repository, no_git_flags, run_in_repository,
+  type BranchError, find_repository, format_branch_error, no_git_flags,
+  run_in_repository,
 }
 import dream_quality/internal/report/history.{
-  type HistoryLine, HistoryLine, create_measured_line, format_history_error,
-  format_line, format_page, parse_history,
+  type HistoryError, type HistoryLine, HistoryLine, create_measured_line,
+  format_history_error, format_line, format_page, parse_history,
 }
 import dream_quality/internal/report/numbers.{get_counted_numbers}
 import dream_quality/result.{type Diagnostic, type RunResult, get_diagnostics}
@@ -27,6 +28,17 @@ pub type NumbersAnswer {
   /// Exit code 0 and what changed, or exit code 2 and why nothing could
   /// change.
   NumbersAnswer(exit_code: Int, output: String)
+}
+
+/// What prevented the command from recording the measurement.
+type NumbersError {
+  InvalidArguments
+  MissingFolder(folder: String)
+  FolderReadFailed(folder: String, cause: FileError)
+  ReadFailed(path: String, cause: FileError)
+  WriteFailed(path: String, cause: FileError)
+  CommitFailed(cause: BranchError)
+  HistoryFailed(path: String, cause: HistoryError)
 }
 
 /// The words after `numbers`.
@@ -51,7 +63,30 @@ pub fn run_numbers_command(
 ) -> NumbersAnswer {
   case save_numbers(words, standards, measure:) {
     Ok(output) -> NumbersAnswer(exit_code: 0, output:)
-    Error(reason) -> NumbersAnswer(exit_code: 2, output: reason)
+    Error(reason) ->
+      NumbersAnswer(exit_code: 2, output: format_numbers_error(reason))
+  }
+}
+
+fn format_numbers_error(error: NumbersError) -> String {
+  case error {
+    InvalidArguments -> usage
+    MissingFolder(folder:) ->
+      "numbers cannot find the folder "
+      <> folder
+      <> ": make the folder first, with the files of the branch standards-reports when it has them"
+    FolderReadFailed(folder:, cause:) ->
+      "numbers cannot read the folder "
+      <> folder
+      <> ": "
+      <> describe_error(cause)
+    ReadFailed(path:, cause:) ->
+      "numbers cannot read " <> path <> ": " <> describe_error(cause)
+    WriteFailed(path:, cause:) ->
+      "numbers cannot write " <> path <> ": " <> describe_error(cause)
+    CommitFailed(cause:) -> format_branch_error(cause)
+    HistoryFailed(path:, cause:) ->
+      "numbers cannot read " <> path <> ": " <> format_history_error(cause)
   }
 }
 
@@ -59,7 +94,7 @@ fn save_numbers(
   words: List(String),
   standards: Standards,
   measure measure: fn(Standards) -> RunResult,
-) -> Result(String, String) {
+) -> Result(String, NumbersError) {
   use request <- try(parse_request(words))
   use Nil <- try(validate_folder(request.folder))
   use commit <- try(load_commit(standards.get_root(standards)))
@@ -67,8 +102,7 @@ fn save_numbers(
   use text <- try(load_history_text(file))
   use lines <- try(
     parse_history(text)
-    |> map_error(format_history_error)
-    |> map_error(add_file(_, file)),
+    |> map_error(HistoryFailed(file, _)),
   )
   case any(lines, is_commit(_, commit.name)) {
     True ->
@@ -85,62 +119,46 @@ fn save_numbers(
   }
 }
 
-fn parse_request(words: List(String)) -> Result(NumbersRequest, String) {
+fn parse_request(words: List(String)) -> Result(NumbersRequest, NumbersError) {
   case words {
     [folder] -> Ok(NumbersRequest(folder:, branch: "main"))
     [folder, "--branch=" <> branch] if branch != "" ->
       Ok(NumbersRequest(folder:, branch:))
-    _ -> Error(usage)
+    _ -> Error(InvalidArguments)
   }
 }
 
-fn validate_folder(folder: String) -> Result(Nil, String) {
+fn validate_folder(folder: String) -> Result(Nil, NumbersError) {
   case is_directory(folder) {
-    Error(error) ->
-      Error(
-        "numbers cannot read the folder "
-        <> folder
-        <> ": "
-        <> describe_error(error),
-      )
+    Error(error) -> Error(FolderReadFailed(folder, error))
     Ok(True) -> Ok(Nil)
-    Ok(False) ->
-      Error(
-        "numbers cannot find the folder "
-        <> folder
-        <> ": make the folder first, with the files of the branch standards-reports when it has them",
-      )
+    Ok(False) -> Error(MissingFolder(folder))
   }
 }
 
-fn load_commit(root: String) -> Result(Commit, String) {
-  use repository <- try(find_repository(
-    root,
-    given: no_git_flags,
-    who: "numbers",
-  ))
-  use name <- try(run_in_repository(repository, ["rev-parse", "HEAD"]))
+fn load_commit(root: String) -> Result(Commit, NumbersError) {
+  use repository <- try(
+    find_repository(root, given: no_git_flags, who: "numbers")
+    |> map_error(CommitFailed),
+  )
+  use name <- try(
+    run_in_repository(repository, ["rev-parse", "HEAD"])
+    |> map_error(CommitFailed),
+  )
   use date <- try(
-    run_in_repository(repository, ["log", "-1", "--format=%cs", "HEAD"]),
+    run_in_repository(repository, ["log", "-1", "--format=%cs", "HEAD"])
+    |> map_error(CommitFailed),
   )
   Ok(Commit(name: trim(name), date: trim(date)))
 }
 
 /// The history so far, or no text when the file is not there yet.
-fn load_history_text(file: String) -> Result(String, String) {
+fn load_history_text(file: String) -> Result(String, NumbersError) {
   case read(file) {
     Ok(text) -> Ok(text)
     Error(Enoent) -> Ok("")
-    Error(error) -> Error(create_read_message(error, file))
+    Error(error) -> Error(ReadFailed(file, error))
   }
-}
-
-fn create_read_message(error: FileError, file: String) -> String {
-  "numbers cannot read " <> file <> ": " <> describe_error(error)
-}
-
-fn add_file(reason: String, file: String) -> String {
-  "numbers cannot read " <> file <> ": " <> reason
 }
 
 fn is_commit(line: HistoryLine, name: String) -> Bool {
@@ -174,7 +192,7 @@ fn save_history_line(
   request request: NumbersRequest,
   text text: String,
   lines lines: List(HistoryLine),
-) -> Result(String, String) {
+) -> Result(String, NumbersError) {
   let #(line, why) = created
   let history = request.folder <> "/history.jsonl"
   let page = request.folder <> "/README.md"
@@ -212,12 +230,8 @@ fn is_line_ended(text: String) -> Bool {
   text == "" || ends_with(text, "\n")
 }
 
-fn save_file(path: String, text: String) -> Result(Nil, String) {
-  write(path, text) |> map_error(create_write_message(_, path))
-}
-
-fn create_write_message(error: FileError, path: String) -> String {
-  "numbers cannot write " <> path <> ": " <> describe_error(error)
+fn save_file(path: String, text: String) -> Result(Nil, NumbersError) {
+  write(path, text) |> map_error(WriteFailed(path, _))
 }
 
 fn get_short(commit: String) -> String {

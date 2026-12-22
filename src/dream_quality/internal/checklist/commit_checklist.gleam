@@ -4,28 +4,40 @@
 
 import dream_quality.{type Rule, type SourceMessage}
 import dream_quality/internal/baseline/branch.{
-  type GitFlags, type Repository, find_repository, run_git_query,
-  run_in_repository,
+  type BranchError, type GitFlags, type Repository, find_repository,
+  format_branch_error, run_git_query, run_in_repository,
 }
 import dream_quality/internal/checklist/checklist_place.{is_asked_at_each_commit}
 import dream_quality/internal/checklist/checklist_text.{
   create_commit_text, get_items,
 }
 import dream_quality/internal/files/rule_files.{is_skipped}
-import dream_quality/internal/messages/message_read_text.{
-  format_message_read_error,
-}
-import dream_quality/internal/messages/read_messages.{load_message_file}
 import dream_quality/standards.{type Standards, get_rules}
 import gleam/list.{any, filter, filter_map, flat_map}
 import gleam/option.{type Option, None, Some}
 import gleam/result.{map, map_error, try}
 import gleam/string.{drop_start, length, split, starts_with, trim_end}
 
+/// What stopped the commit checklist before it could evaluate the paths.
+pub type ChecklistError {
+  /// The repository or its tree could not be read.
+  TreeFailed(cause: BranchError)
+  /// The staged diff failed.
+  StagedPathsFailed(cause: BranchError)
+}
+
 /// The line that says that the author did the checks.
 pub const done_line = "Checklist: done"
 
-/// The text of the checklist that the commit in `file` still needs: the
+/// Describe a checklist failure for the commit command.
+pub fn format_checklist_error(error: ChecklistError) -> String {
+  case error {
+    TreeFailed(cause:) -> format_branch_error(cause)
+    StagedPathsFailed(cause:) -> add_staged_reason(format_branch_error(cause))
+  }
+}
+
+/// The checklist for the same messages the command already checked: the
 /// items that fit the staged files, and what to do. `None` when the
 /// standards ask for no checklist at each commit, when no item fits, or
 /// when the message has the line `Checklist: done`.
@@ -34,32 +46,28 @@ pub const done_line = "Checklist: done"
 /// `commit-msg` hook gives it: Git commits from another index for
 /// `git commit -a` and `git commit <path>`.
 ///
-/// Returns a message when the message cannot be read, or when Git cannot
-/// list the staged files.
+/// A failure keeps its cause and identifies the Git tree or the staged
+/// files. The command renders the diagnostic.
 pub fn run_commit_checklist(
   standards: Standards,
-  file file: String,
+  messages messages: List(SourceMessage),
   root root: String,
   git git: GitFlags,
   tree tree: Option(String),
-) -> Result(Option(String), String) {
+) -> Result(Option(String), ChecklistError) {
   case is_asked_at_each_commit(standards) {
-    True -> find_open_items(standards, file:, root:, git:, tree:)
     False -> Ok(None)
+    True -> find_open_items(standards, messages:, root:, git:, tree:)
   }
 }
 
 fn find_open_items(
   standards: Standards,
-  file file: String,
+  messages messages: List(SourceMessage),
   root root: String,
   git git: GitFlags,
   tree tree: Option(String),
-) -> Result(Option(String), String) {
-  use messages <- try(
-    load_message_file(file, root:, git:)
-    |> map_error(format_message_read_error),
-  )
+) -> Result(Option(String), ChecklistError) {
   case any(flat_map(messages, get_lines), is_done_line) {
     True -> Ok(None)
     False -> find_fitting_items(standards, root:, git:, tree:)
@@ -79,8 +87,11 @@ fn find_fitting_items(
   root root: String,
   git git: GitFlags,
   tree tree: Option(String),
-) -> Result(Option(String), String) {
-  use repository <- try(find_repository(root, given: git, who: "the checklist"))
+) -> Result(Option(String), ChecklistError) {
+  use repository <- try(
+    find_repository(root, given: git, who: "the checklist")
+    |> map_error(TreeFailed),
+  )
   use paths <- map(load_staged_paths(repository, tree))
   get_items(get_rules(standards))
   |> filter(has_fitting_path(_, paths))
@@ -91,12 +102,12 @@ fn find_fitting_items(
 fn load_staged_paths(
   repository: Repository,
   tree: Option(String),
-) -> Result(List(String), String) {
+) -> Result(List(String), ChecklistError) {
   use arguments <- try(get_diff_arguments(repository, tree))
   run_in_repository(repository, arguments)
   |> map(split(_, "\n"))
   |> map(filter_map(_, trim_repository_prefix(_, repository.prefix)))
-  |> map_error(add_staged_reason)
+  |> map_error(StagedPathsFailed)
 }
 
 /// The index against `HEAD`, or the tree of `--tree` against the tree of
@@ -104,7 +115,7 @@ fn load_staged_paths(
 fn get_diff_arguments(
   repository: Repository,
   tree: Option(String),
-) -> Result(List(String), String) {
+) -> Result(List(String), ChecklistError) {
   case tree {
     None -> Ok(["diff", "--cached", "--name-only", "--no-renames"])
     Some(tree) -> {
@@ -115,14 +126,16 @@ fn get_diff_arguments(
 }
 
 /// The tree of `HEAD`, or the empty tree before the first commit.
-fn get_head_tree(repository: Repository) -> Result(String, String) {
+fn get_head_tree(repository: Repository) -> Result(String, ChecklistError) {
   use head <- try(
-    run_git_query(repository, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]),
+    run_git_query(repository, ["rev-parse", "-q", "--verify", "HEAD^{tree}"])
+    |> map_error(TreeFailed),
   )
   case head {
     Some(tree) -> Ok(tree)
     None ->
       run_in_repository(repository, ["hash-object", "-t", "tree", "/dev/null"])
+      |> map_error(TreeFailed)
   }
 }
 

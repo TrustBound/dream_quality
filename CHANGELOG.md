@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Report an unreadable pull request file even when Git also fails to find the repository. The commit checklist uses the same message the command checked.
 - Keep the original filesystem failure when an unreadable target has no enclosing package. In a package the file walk still retries the target and reports its path and reason.
 - Verify the empty output of the lines reporter and include the Erlang entry point in the coverage gate.
 
