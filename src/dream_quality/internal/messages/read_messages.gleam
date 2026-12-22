@@ -10,9 +10,10 @@ import dream_quality.{
   create_checked_comments, create_kept_comments, create_message, no_comments,
 }
 import dream_quality/internal/baseline/branch.{
-  type BranchStart, type GitFlags, type Repository, GitNotStarted, NoRepository,
-  OnBaseBranch, StartedAt, find_branch_start, find_repository, load_repository,
-  omit_carriage_returns, run_git_query, run_in_repository,
+  type BranchError, type BranchStart, type GitFlags, type Repository,
+  GitNotStarted, NoRepository, OnBaseBranch, StartedAt, find_branch_start,
+  find_repository, load_repository, omit_carriage_returns, run_git_query,
+  run_in_repository,
 }
 import dream_quality/internal/messages/cleanup_flag.{
   CleanupFlagGiven, CleanupUnknown, NoCleanupFlag, load_cleanup_flag,
@@ -72,15 +73,15 @@ pub type MessageReadError {
   PullRequestNotJson(file: String)
   /// The run found no repository of Git. The reason is the words of the
   /// module that looks for the repository.
-  GitUnreadable(reason: String)
+  GitUnreadable(reason: BranchError)
   /// Git gave no log of the commits of the range.
-  CommitsUnread(range: String, output: String)
+  CommitsUnread(range: String, output: BranchError)
   /// The history of the branch stops at this commit, so the run cannot
   /// read each commit of the branch.
   HistoryCut(commit: String)
   /// A command of Git failed. The output is the words that Git, or the
   /// module that runs Git, gave.
-  GitFailed(output: String)
+  GitFailed(output: BranchError)
   /// A file in the folder of Git exists but does not read.
   GitFileUnread(path: String, cause: FileError)
   /// The check found no branch checked out and no name given.

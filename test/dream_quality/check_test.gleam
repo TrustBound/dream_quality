@@ -32,6 +32,70 @@ import snippets/doc/check_states.{create_checked_run, describe_check}
 pub fn tests() -> TestSuite {
   describe("check", [
     group("the question to Git about its variables", [
+      it("retains the cause when Git cannot read the current branch", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-failed-branch", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let variables =
+          save_git_stand_in(
+            "build/stand-in-git/ck-failed-branch",
+            empty_first: False,
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment: [#("STAND_IN_GIT_FAILURE", "branch"), ..variables],
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "cannot read the branch from Git: fixture could not read repository state",
+        )
+        |> or_fail_with("Expected the attempted operation and the Git failure")
+      }),
+      it("retains the cause when Git cannot locate the pending merge", fn() {
+        // Arrange
+        let root =
+          create_package_with("ck-failed-merge", [
+            #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+            #("README.md", "# Shop\n"),
+          ])
+        let _ = run_in_vm(arguments: [], standards: BaselineStandards(root:))
+        start_repository(root)
+        start_branch(root, "feature")
+        let variables =
+          save_git_stand_in(
+            "build/stand-in-git/ck-failed-merge",
+            empty_first: False,
+          )
+
+        // Act
+        let outcome =
+          run_in_vm_with(
+            arguments: ["check"],
+            standards: BaselineStandards(root:),
+            environment: [#("STAND_IN_GIT_FAILURE", "merge"), ..variables],
+          )
+
+        // Assert
+        outcome.output
+        |> should
+        |> contain_string(
+          "cannot find the merge in Git: fixture could not read repository state",
+        )
+        |> or_fail_with("Expected the attempted operation and the Git failure")
+      }),
       it("asks Git for its variables one time in a run", fn() {
         // Arrange
         let root =

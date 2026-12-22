@@ -32,7 +32,7 @@ import dream_quality/internal/baseline/branch.{
   type BranchStart, type GitFlags, type Repository, ChangedRules, GitFlags,
   GitNotStarted, NoRepository, OnBaseBranch, SameRules, StartRulesUnreadable,
   StartedAt, compare_rules, copy_commit, delete_copy, find_branch_start,
-  find_repository, load_repository, no_git_flags,
+  find_repository, format_branch_error, load_repository, no_git_flags,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -1768,7 +1768,9 @@ fn run_repository_check(
         problems: [],
         diagnostics: [],
         notes: [
-          "The rules of the repository did not read Git: " <> reason <> ".",
+          "The rules of the repository did not read Git: "
+          <> format_branch_error(reason)
+          <> ".",
         ],
         tracked: None,
       )
@@ -1811,11 +1813,14 @@ fn load_rule_repository(
   repository repository: Repository,
   rules rules: List(Rule),
 ) -> Result(RepositoryFiles, String) {
-  use start <- result.try(find_branch_start(
-    repository,
-    base_branch: standards.get_base_branch(run.standards),
-    who: "the rules of the repository",
-  ))
+  use start <- result.try(
+    find_branch_start(
+      repository,
+      base_branch: standards.get_base_branch(run.standards),
+      who: "the rules of the repository",
+    )
+    |> map_error(format_branch_error),
+  )
   load_repository_files(
     repository,
     start:,
@@ -2175,12 +2180,16 @@ fn get_branch_start(
   run: PackageRun,
   who: String,
 ) -> Result(BranchStart, String) {
-  use repository <- try(find_repository(run.root, given: run.request.git, who:))
+  use repository <- try(
+    find_repository(run.root, given: run.request.git, who:)
+    |> map_error(format_branch_error),
+  )
   find_branch_start(
     repository,
     base_branch: standards.get_base_branch(run.standards),
     who:,
   )
+  |> map_error(format_branch_error)
 }
 
 /// A full run in a branch. With no Git or no base commit, it does not
@@ -2189,7 +2198,8 @@ fn get_branch_start(
 /// it can have no base branch, such as in a new repository.
 fn get_write_setup(run: PackageRun, judging judging: Judging) -> BaselineSetup {
   case
-    find_repository(run.root, given: run.request.git, who: "The run"),
+    find_repository(run.root, given: run.request.git, who: "The run")
+    |> map_error(format_branch_error),
     run.request.git.place
   {
     Ok(repository), _ -> get_branch_write_setup(run, repository, judging:)
@@ -2209,6 +2219,7 @@ fn get_branch_write_setup(
       base_branch: standards.get_base_branch(run.standards),
       who: "The run",
     )
+    |> map_error(format_branch_error)
   {
     Ok(OnBaseBranch) ->
       BaselineSetup(
@@ -2245,6 +2256,7 @@ fn copy_start(
   let folder = get_temporary_folder()
   StartCopy(
     root: copy_commit(commit, repository:, folder:, who:)
+      |> map_error(format_branch_error)
       |> result.map(get_canonical_path),
     folder:,
   )

@@ -4,8 +4,8 @@
 
 import dream_quality.{type Rule, type SourceMessage}
 import dream_quality/internal/baseline/branch.{
-  type GitFlags, type Repository, find_repository, run_git_query,
-  run_in_repository,
+  type GitFlags, type Repository, find_repository, format_branch_error,
+  run_git_query, run_in_repository,
 }
 import dream_quality/internal/checklist/checklist_place.{is_asked_at_each_commit}
 import dream_quality/internal/checklist/checklist_text.{
@@ -80,7 +80,10 @@ fn find_fitting_items(
   git git: GitFlags,
   tree tree: Option(String),
 ) -> Result(Option(String), String) {
-  use repository <- try(find_repository(root, given: git, who: "the checklist"))
+  use repository <- try(
+    find_repository(root, given: git, who: "the checklist")
+    |> map_error(format_branch_error),
+  )
   use paths <- map(load_staged_paths(repository, tree))
   get_items(get_rules(standards))
   |> filter(has_fitting_path(_, paths))
@@ -96,6 +99,7 @@ fn load_staged_paths(
   run_in_repository(repository, arguments)
   |> map(split(_, "\n"))
   |> map(filter_map(_, trim_repository_prefix(_, repository.prefix)))
+  |> map_error(format_branch_error)
   |> map_error(add_staged_reason)
 }
 
@@ -117,12 +121,14 @@ fn get_diff_arguments(
 /// The tree of `HEAD`, or the empty tree before the first commit.
 fn get_head_tree(repository: Repository) -> Result(String, String) {
   use head <- try(
-    run_git_query(repository, ["rev-parse", "-q", "--verify", "HEAD^{tree}"]),
+    run_git_query(repository, ["rev-parse", "-q", "--verify", "HEAD^{tree}"])
+    |> map_error(format_branch_error),
   )
   case head {
     Some(tree) -> Ok(tree)
     None ->
       run_in_repository(repository, ["hash-object", "-t", "tree", "/dev/null"])
+      |> map_error(format_branch_error)
   }
 }
 

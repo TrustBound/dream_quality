@@ -6,7 +6,8 @@
 
 import dream_quality/internal/baseline/branch.{
   type BranchStart, type Repository, OnBaseBranch, StartedAt, find_branch_start,
-  find_repository, no_git_flags, run_git_query, run_in_repository,
+  find_repository, format_branch_error, no_git_flags, run_git_query,
+  run_in_repository,
 }
 import gleam/list.{append, filter, map, sort, unique}
 import gleam/option.{type Option, None, Some}
@@ -22,8 +23,14 @@ pub fn find_changed_files(
   root: String,
   base_branch base_branch: String,
 ) -> Result(List(String), String) {
-  use repository <- try(find_repository(root, given: no_git_flags, who:))
-  use start <- try(find_branch_start(repository, base_branch:, who:))
+  use repository <- try(
+    find_repository(root, given: no_git_flags, who:)
+    |> map_error(format_branch_error),
+  )
+  use start <- try(
+    find_branch_start(repository, base_branch:, who:)
+    |> map_error(format_branch_error),
+  )
   use tracked <- try(find_tracked(repository, start))
   use untracked <- try(
     run_git_paths(repository, [
@@ -103,6 +110,7 @@ fn load_head_commit(repository: Repository) -> Result(Option(String), String) {
     "--quiet",
     repository.head <> "^{commit}",
   ])
+  |> map_error(format_branch_error)
 }
 
 /// The folder of the package in the repository, or the whole repository.
@@ -123,6 +131,7 @@ fn run_git_paths(
   run_in_repository(repository, ["--literal-pathspecs", ..arguments])
   |> result.map(split(_, "\u{0}"))
   |> result.map(filter(_, is_path))
+  |> map_error(format_branch_error)
   |> map_error(create_git_message)
 }
 

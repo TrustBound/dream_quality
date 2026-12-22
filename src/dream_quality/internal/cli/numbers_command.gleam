@@ -6,7 +6,7 @@
 //// code that does not compile, adds a line with no rule: "Not measured".
 
 import dream_quality/internal/baseline/branch.{
-  find_repository, no_git_flags, run_in_repository,
+  find_repository, format_branch_error, no_git_flags, run_in_repository,
 }
 import dream_quality/internal/report/history.{
   type HistoryLine, HistoryLine, create_measured_line, format_history_error,
@@ -114,14 +114,17 @@ fn validate_folder(folder: String) -> Result(Nil, String) {
 }
 
 fn load_commit(root: String) -> Result(Commit, String) {
-  use repository <- try(find_repository(
-    root,
-    given: no_git_flags,
-    who: "numbers",
-  ))
-  use name <- try(run_in_repository(repository, ["rev-parse", "HEAD"]))
+  use repository <- try(
+    find_repository(root, given: no_git_flags, who: "numbers")
+    |> map_error(format_branch_error),
+  )
+  use name <- try(
+    run_in_repository(repository, ["rev-parse", "HEAD"])
+    |> map_error(format_branch_error),
+  )
   use date <- try(
-    run_in_repository(repository, ["log", "-1", "--format=%cs", "HEAD"]),
+    run_in_repository(repository, ["log", "-1", "--format=%cs", "HEAD"])
+    |> map_error(format_branch_error),
   )
   Ok(Commit(name: trim(name), date: trim(date)))
 }
