@@ -26,16 +26,16 @@ pub fn format_message_read_error(error: MessageReadError) -> String {
       "The rules of messages did not read Git: "
       <> format_branch_error(reason)
       <> "."
-    CommitsUnread(range:, output:) ->
+    CommitsUnread(range:, cause:) ->
       "the rules of commits cannot read the commits "
       <> range
       <> ": "
-      <> format_branch_error(output)
+      <> format_branch_error(cause)
     HistoryCut(commit:) ->
       "the history of the branch is cut at commit "
       <> slice(commit, 0, 7)
       <> ", so the rules of commits cannot read each commit of the branch: fetch the whole history, such as with fetch-depth: 0"
-    GitFailed(output:) -> format_branch_error(output)
+    GitFailed(cause:) -> format_branch_error(cause)
     GitFileUnread(path:, cause:) -> format_failure(ReadFailed(path:, cause:))
     NoBranchCheckedOut ->
       "the rules of the branch name have no branch: Git checked out no branch, so give its name with --branch=<name>"

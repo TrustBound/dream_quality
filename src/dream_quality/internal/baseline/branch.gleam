@@ -153,7 +153,7 @@ pub fn format_branch_error(error: BranchError) -> String {
 /// be a copy of the package outside the repository. A relative Git folder
 /// is relative to the folder where the run started.
 ///
-/// Returns a message that starts with `who` when there is no repository.
+/// Keeps `who` and the repository error together when discovery fails.
 pub fn find_repository(
   root: String,
   given given: GitFlags,
@@ -205,8 +205,8 @@ pub fn format_repository_error(
 /// gives it. A repository with no commit yet is like the base branch: there
 /// is nothing to compare with.
 ///
-/// Returns a message that starts with `who` when Git has no commit where
-/// the branch began. A check must not pass when it cannot compare.
+/// A missing branch point keeps the operation, `who` and the Git failure.
+/// A check must not pass when it cannot compare.
 pub fn find_branch_start(
   repository: Repository,
   base_branch base_branch: String,
@@ -733,8 +733,7 @@ fn get_git_arguments(
   }
 }
 
-/// Runs a program in the folder. Gives its output without the last new
-/// line, or its output as the error when it fails.
+/// Trims successful output and keeps the complete cause of a failed command.
 fn run_text(
   program: String,
   arguments arguments: List(String),
@@ -744,10 +743,8 @@ fn run_text(
   |> map_result(trim)
 }
 
-/// The output of a program with each byte as it is: `Ok` when its exit
-/// code is 0. A failure gives the words of the program, or, when it
-/// printed nothing, the command and its exit code: a cause is never
-/// empty.
+/// Keeps the original bytes on success. On failure, keeps the command,
+/// folder and exit code, including when the program printed nothing.
 fn run_bytes(
   program: String,
   arguments arguments: List(String),

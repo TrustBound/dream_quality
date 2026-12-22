@@ -15,10 +15,13 @@ import dream_quality/rules/git.{
 import dream_quality/severity.{Off, Warn}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/unit.{describe, group, it}
-import fixtures/commands.{SecretDocStandards, SecretStandards, run_in_vm}
+import fixtures/commands.{
+  Printed, SecretDocStandards, SecretStandards, run_in_vm, run_in_vm_with,
+}
 import fixtures/git_branches.{read_commit, run_git}
 import fixtures/projects.{
-  create_package_toml, create_package_with, start_repository,
+  create_package_toml, create_package_with, save_failing_program,
+  start_repository,
 }
 import fixtures/valid_rules.{create_valid_rules}
 import gleam/int.{to_string}
@@ -372,6 +375,43 @@ pub fn tests() {
         ])
         |> or_fail_with("Expected a problem for each sample path")
       }),
+      it(
+        "reports the branch failure when Git cannot list the files to check",
+        fn() {
+          // Arrange
+          let root = start_secret_package("missing-branch", [])
+          let environment =
+            save_failing_program(
+              "build/test-cli-secret-missing-branch-bin",
+              program: "git",
+              failing: "rev-parse --abbrev-ref HEAD",
+              exit_code: 128,
+              output: "branch unavailable",
+            )
+          let expected =
+            Printed(
+              exit_code: 2,
+              output: "The rules of the repository could not read Git: the rules of the repository cannot read the branch from Git: branch unavailable\n\nThe run stopped with 1 diagnostic, so it is not complete. In the part that it checked: no problems.",
+              errors: "",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: [],
+              standards: SecretStandards(root:, paths: get_secret_paths()),
+              environment:,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with(
+            "Expected the repository check to report the branch and cause",
+          )
+        },
+      ),
       it(
         "stops the rules of the repository when Git cannot read its index",
         fn() {

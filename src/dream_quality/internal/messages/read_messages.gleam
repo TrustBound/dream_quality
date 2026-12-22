@@ -71,17 +71,15 @@ pub type MessageReadError {
   PullRequestUnread(file: String, cause: FileError)
   /// The file of `--pull-request` is not JSON with a title and a body.
   PullRequestNotJson(file: String)
-  /// The run found no repository of Git. The reason is the words of the
-  /// module that looks for the repository.
+  /// Repository discovery failed. Keep the original branch error.
   GitUnreadable(reason: BranchError)
   /// Git gave no log of the commits of the range.
-  CommitsUnread(range: String, output: BranchError)
+  CommitsUnread(range: String, cause: BranchError)
   /// The history of the branch stops at this commit, so the run cannot
   /// read each commit of the branch.
   HistoryCut(commit: String)
-  /// A command of Git failed. The output is the words that Git, or the
-  /// module that runs Git, gave.
-  GitFailed(output: BranchError)
+  /// A Git command failed. Keep its operation and cause for the reporter.
+  GitFailed(cause: BranchError)
   /// A file in the folder of Git exists but does not read.
   GitFileUnread(path: String, cause: FileError)
   /// The check found no branch checked out and no name given.
@@ -228,23 +226,27 @@ fn load_message_kinds(
   base_branch base_branch: String,
   flags flags: MessageFlags,
 ) -> MessagesRead {
-  case repository, flags.check {
-    Error(reason), False ->
-      MessagesRead(
-        ..create_messages_read([
-          load_pull_request_kind(kinds, file: flags.pull_request),
-        ]),
-        notes: map(create_no_git_reasons(kinds, reason), GitNotRead),
-      )
-    Error(reason), True ->
-      MessagesRead(
-        ..create_messages_read([
-          load_pull_request_kind(kinds, file: flags.pull_request),
-        ]),
-        reasons: create_no_git_reasons(kinds, reason),
-      )
-    Ok(found), _ ->
-      load_git_kinds(kinds, repository: found, base_branch:, flags:)
+  case repository {
+    Error(reason) -> load_without_repository(kinds, reason:, flags:)
+    Ok(found) -> load_git_kinds(kinds, repository: found, base_branch:, flags:)
+  }
+}
+
+/// A pull request comes from a file. Its errors belong in the report
+/// even when the run could not find a repository for the other rules.
+fn load_without_repository(
+  kinds: List(MessageKind),
+  reason reason: MessageReadError,
+  flags flags: MessageFlags,
+) -> MessagesRead {
+  let read =
+    create_messages_read([
+      load_pull_request_kind(kinds, file: flags.pull_request),
+    ])
+  let reasons = create_no_git_reasons(kinds, reason)
+  case flags.check {
+    True -> MessagesRead(..read, reasons: append(reasons, read.reasons))
+    False -> MessagesRead(..read, notes: map(reasons, GitNotRead))
   }
 }
 
@@ -406,7 +408,7 @@ fn load_log(
       "log", "--reverse", "--format=%H%x1f%P%x1f%an <%ae>%x1f%B%x1e",
       "--end-of-options", range, "--",
     ])
-    |> map_error(CommitsUnread(range:, output: _)),
+    |> map_error(CommitsUnread(range:, cause: _)),
   )
   let commits = filter_map(split(log, "\u{1e}"), parse_record)
   use Nil <- try(validate_whole_history(repository, commits))

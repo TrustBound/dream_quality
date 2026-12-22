@@ -78,11 +78,6 @@ fn format_empty_first(empty_first: Bool) -> String {
 const script =
   "#!/bin/sh
 printf '%s\\n' \"$*\" >> \"$STAND_IN_GIT_LOG\"
-case \"$STAND_IN_GIT_FAILURE:$*\" in
-  branch:*'rev-parse --abbrev-ref HEAD'|merge:*'rev-parse --path-format=absolute --git-path MERGE_HEAD')
-    echo 'fixture could not read repository state' >&2
-    exit 128 ;;
-esac
 if [ \"$*\" = 'rev-parse --local-env-vars' ] && [ \"$STAND_IN_GIT_EMPTY_FIRST\" = yes ] && [ ! -e \"$STAND_IN_GIT_LOG.empty\" ]; then
   : > \"$STAND_IN_GIT_LOG.empty\"
   exit 0

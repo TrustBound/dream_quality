@@ -17,7 +17,7 @@ import dream_test/matchers.{
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 import fixtures/commands.{
-  BranchNameStandards, MessageStandards, TitleStandards, run_in_vm,
+  BranchNameStandards, MessageStandards, Printed, TitleStandards, run_in_vm,
   run_in_vm_with,
 }
 import fixtures/git_branches.{read_commit, run_git, run_rebase_with_conflict}
@@ -35,7 +35,9 @@ import glance.{Span}
 import gleam/list.{length, map}
 import gleam/option.{None}
 import gleam/string.{contains, ends_with, slice, split, starts_with}
-import simplifile.{create_directory_all, delete, set_permissions_octal}
+import simplifile.{
+  Enoent, create_directory_all, delete, describe_error, set_permissions_octal,
+}
 import snippets/doc/branch_name_rule.{check_branch, get_branch_kinds}
 
 pub fn tests() -> TestSuite {
@@ -2121,6 +2123,57 @@ pub fn tests() -> TestSuite {
       }),
     ]),
     group("a pull request", [
+      it(
+        "reports both an unreadable pull request and a repository failure",
+        fn() {
+          // Arrange
+          let root =
+            create_package_with("ms-no-repository-or-pr", [
+              #("src/shop.gleam", "//// The shop.\n\npub const total = 1\n"),
+              #("README.md", "# Shop\n"),
+            ])
+          start_repository(root)
+          let file = root <> "/missing.json"
+          let environment =
+            save_failing_program(
+              "build/test-cli-ms-no-repository-or-pr-bin",
+              program: "git",
+              failing: "rev-parse --show-toplevel",
+              exit_code: 128,
+              output: "repository inaccessible",
+            )
+          let expected =
+            Printed(
+              exit_code: 2,
+              output: "--pull-request="
+                <> file
+                <> " cannot be read: "
+                <> describe_error(Enoent)
+                <> "\nThe rules of messages did not read Git: the run needs the Git repository of "
+                <> root
+                <> ", and Git ended with the exit code 128: repository inaccessible."
+                <> "\ncheck needs the Git repository of "
+                <> root
+                <> ", and Git ended with the exit code 128: repository inaccessible"
+                <> "\n\nOff: Lint.NoPanic\nThe run stopped with 3 diagnostics, so it is not complete. In the part that it checked: no problems.",
+              errors: "",
+            )
+
+          // Act
+          let outcome =
+            run_in_vm_with(
+              arguments: ["check", "--pull-request=" <> file],
+              standards: MessageStandards(root:),
+              environment:,
+            )
+
+          // Assert
+          outcome
+          |> should
+          |> be_equal(expected)
+          |> or_fail_with("Expected the exact command response")
+        },
+      ),
       it("names the pull request of a title in the wrong form", fn() {
         // Arrange
         let root =
