@@ -10,7 +10,9 @@ import dream_quality/internal/baseline/branch.{load_package_file_presence}
 import dream_quality/internal/baseline/comparison.{add_line, get_entry_lines}
 import dream_quality/internal/baseline/places.{get_items, is_item_of}
 import dream_quality/internal/files/root_paths.{join_root}
-import dream_quality/internal/system/failure.{ReadFailed, format_failure}
+import dream_quality/internal/system/failure.{
+  type Failure, ReadFailed, format_failure,
+}
 import dream_quality/result.{type Diagnostic} as _run_result
 import gleam/dict.{type Dict, to_list, values}
 import gleam/int.{to_string}
@@ -19,6 +21,20 @@ import gleam/option.{None}
 import gleam/result.{map_error, try}
 import gleam/string.{split_once}
 import simplifile.{type FileError, Enoent, read}
+
+/// Why the baseline cannot follow a name change.
+pub type RenameError {
+  /// Reading or saving baseline data failed.
+  BaselineFailed(diagnostic: Diagnostic)
+  /// A source file could not be checked.
+  SourceCheckFailed(cause: Failure)
+  /// The original definition still exists.
+  OriginalPresent(name: String)
+  /// The replacement definition is absent.
+  ReplacementMissing(name: String)
+  /// The baseline contains no lines for the original definition.
+  NoMatchingLine(name: String)
+}
 
 /// What the command carries.
 type Renamed {
@@ -35,6 +51,22 @@ type Renamed {
   RenamedFile(old: String, new: String)
 }
 
+/// Render the reason for the baseline command.
+pub fn format_rename_error(error: RenameError) -> String {
+  case error {
+    BaselineFailed(diagnostic:) -> get_message(diagnostic)
+    SourceCheckFailed(cause:) -> format_failure(cause)
+    OriginalPresent(name:) ->
+      name
+      <> " is still there, so its lines stay. Carry the lines of a name only when it is gone"
+    ReplacementMissing(name:) ->
+      name
+      <> " is not there, so nothing moved. Name a file, a definition or a rule that is there"
+    NoMatchingLine(name:) ->
+      "the baseline has no line for " <> name <> ", so nothing moved"
+  }
+}
+
 /// Carries the lines of `old` to `new` in the baseline in `folder`, under
 /// the root of the package. `rules` has the names of the rules of the
 /// standards. Gives the sentence that says what moved, or why nothing
@@ -44,9 +76,9 @@ pub fn save_renamed_baseline(
   folder folder: String,
   rules rules: List(String),
   names names: #(String, String),
-) -> Result(String, String) {
+) -> Result(String, RenameError) {
   let full = join_root(root, folder)
-  use lines <- try(load_baseline_lines(full) |> map_error(get_message))
+  use lines <- try(load_baseline_lines(full) |> map_error(BaselineFailed))
   let renamed = get_renamed(names, lines:, rules:)
   use _ <- try(validate_names(renamed, root:, rules:))
   let carried = count_carried(renamed, lines)
@@ -58,7 +90,7 @@ pub fn save_renamed_baseline(
       lines: carry(renamed, lines),
       rules_text: None,
     )
-    |> map_error(get_message),
+    |> map_error(BaselineFailed),
   )
   Ok(
     "Carried "
@@ -118,7 +150,7 @@ fn validate_names(
   renamed: Renamed,
   root root: String,
   rules rules: List(String),
-) -> Result(Nil, String) {
+) -> Result(Nil, RenameError) {
   case renamed {
     RenamedItem(old_path:, old_place:, new_path:, new_place:) ->
       validate_item_names(
@@ -141,7 +173,7 @@ fn validate_item_names(
   old old: #(String, String),
   new new: #(String, String),
   root root: String,
-) -> Result(Nil, String) {
+) -> Result(Nil, RenameError) {
   use old_found <- try(load_item_presence(root, path: old.0, place: old.1))
   use new_found <- try(load_item_presence(root, path: new.0, place: new.1))
   validate_presence(old: old_found, new: new_found, names: #(
@@ -154,9 +186,9 @@ fn validate_file_names(
   old old: String,
   new new: String,
   root root: String,
-) -> Result(Nil, String) {
-  use old_found <- try(load_file_presence_text(old, root))
-  use new_found <- try(load_file_presence_text(new, root))
+) -> Result(Nil, RenameError) {
+  use old_found <- try(load_rename_presence(old, root))
+  use new_found <- try(load_rename_presence(new, root))
   validate_presence(old: old_found, new: new_found, names: #(old, new))
 }
 
@@ -164,24 +196,19 @@ fn validate_presence(
   old old: Bool,
   new new: Bool,
   names names: #(String, String),
-) -> Result(Nil, String) {
+) -> Result(Nil, RenameError) {
   case old, new {
     False, True -> Ok(Nil)
-    True, _ ->
-      Error(
-        names.0
-        <> " is still there, so its lines stay. Carry the lines of a name only when it is gone",
-      )
-    False, False ->
-      Error(
-        names.1
-        <> " is not there, so nothing moved. Name a file, a definition or a rule that is there",
-      )
+    True, _ -> Error(OriginalPresent(names.0))
+    False, False -> Error(ReplacementMissing(names.1))
   }
 }
 
-fn load_file_presence_text(path: String, root: String) -> Result(Bool, String) {
-  load_package_file_presence(path, root) |> map_error(format_failure)
+fn load_rename_presence(
+  path: String,
+  root: String,
+) -> Result(Bool, RenameError) {
+  load_package_file_presence(path, root) |> map_error(SourceCheckFailed)
 }
 
 /// Whether the file at `path` has the definition at `place`. A file that is
@@ -190,7 +217,7 @@ fn load_item_presence(
   root: String,
   path path: String,
   place place: String,
-) -> Result(Bool, String) {
+) -> Result(Bool, RenameError) {
   let full = join_root(root, path)
   read(full) |> create_item_presence(path:, place:, full:)
 }
@@ -201,11 +228,11 @@ fn create_item_presence(
   path path: String,
   place place: String,
   full full: String,
-) -> Result(Bool, String) {
+) -> Result(Bool, RenameError) {
   case read {
     Ok(text) -> Ok(is_item_of(get_items(path, text), place))
     Error(Enoent) -> Ok(False)
-    Error(cause) -> Error(format_failure(ReadFailed(full, cause)))
+    Error(cause) -> Error(SourceCheckFailed(ReadFailed(full, cause)))
   }
 }
 
@@ -218,9 +245,9 @@ fn count_carried(
   |> count(is_carried(_, renamed))
 }
 
-fn validate_carried(carried: Int, old: String) -> Result(Nil, String) {
+fn validate_carried(carried: Int, old: String) -> Result(Nil, RenameError) {
   case carried {
-    0 -> Error("the baseline has no line for " <> old <> ", so nothing moved")
+    0 -> Error(NoMatchingLine(old))
     _ -> Ok(Nil)
   }
 }
