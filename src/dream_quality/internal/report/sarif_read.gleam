@@ -47,6 +47,16 @@ import gleam/result.{map_error, try} as _
 import gleam/string.{drop_start, length, replace, split, starts_with}
 import gleam/uri.{percent_decode}
 
+/// A failure to read a saved report.
+pub type SarifReadError {
+  /// The log could not be decoded.
+  LogDecodeFailed(cause: DecodeError)
+  /// A different tool wrote the log.
+  WrongLogTool(tool: String)
+  /// The log uses a different version of the property bags.
+  WrongLogVersion(version: Int)
+}
+
 /// The parts of the log that are not in the result of the run: the name
 /// of the tool and the version of its bags, checked before the rest.
 type LogHeader {
@@ -84,19 +94,36 @@ type RunBag {
   )
 }
 
+/// Describe a log failure at the report command.
+pub fn format_sarif_read_error(error: SarifReadError) -> String {
+  case error {
+    LogDecodeFailed(cause:) -> format_decode_error(cause)
+    WrongLogTool(tool:) ->
+      "the file is a SARIF log of " <> tool <> ", not of dream_quality"
+    WrongLogVersion(version:) ->
+      "the file has the bags of version "
+      <> to_string(version)
+      <> ", and this dream_quality reads version "
+      <> to_string(properties_version)
+  }
+}
+
 /// Reads the result of a run from the text of a SARIF log.
 ///
 /// Returns the reason when the text is not JSON, not a SARIF log of this
 /// tool, or has bags of another version.
-pub fn parse_sarif(text: String) -> Result(RunResult, String) {
+pub fn parse_sarif(text: String) -> Result(RunResult, SarifReadError) {
   use header <- try(parse_json_text(text, header_decoder()))
   use Nil <- try(validate_header(header))
   parse_json_text(text, run_decoder())
 }
 
-fn parse_json_text(text: String, decoder: Decoder(a)) -> Result(a, String) {
+fn parse_json_text(
+  text: String,
+  decoder: Decoder(a),
+) -> Result(a, SarifReadError) {
   parse(text, decoder)
-  |> map_error(format_decode_error)
+  |> map_error(LogDecodeFailed)
 }
 
 fn format_decode_error(error: DecodeError) -> String {
@@ -107,20 +134,11 @@ fn format_decode_error(error: DecodeError) -> String {
   }
 }
 
-fn validate_header(header: LogHeader) -> Result(Nil, String) {
+fn validate_header(header: LogHeader) -> Result(Nil, SarifReadError) {
   case header.tool == "dream_quality", header.version == properties_version {
     True, True -> Ok(Nil)
-    False, _ ->
-      Error(
-        "the file is a SARIF log of " <> header.tool <> ", not of dream_quality",
-      )
-    True, False ->
-      Error(
-        "the file has the bags of version "
-        <> to_string(header.version)
-        <> ", and this dream_quality reads version "
-        <> to_string(properties_version),
-      )
+    False, _ -> Error(WrongLogTool(header.tool))
+    True, False -> Error(WrongLogVersion(header.version))
   }
 }
 
