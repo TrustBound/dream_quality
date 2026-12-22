@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.1] - Unreleased
 
+### Changed
+
+- Align dependency ranges with [Rangefinder](COMPATIBILITY.md). The minimums rise for `gleam_json` and `glexer`. The package accepts earlier versions of `glance`, `tom` and the development dependency `gleam_regexp`.
+
 ### Fixed
 
 - Report an unreadable pull request file even when Git also fails to find the repository. The commit checklist uses the same message the command checked.

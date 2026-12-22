@@ -14,17 +14,17 @@ links = [
 
 [dependencies]
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"
-gleam_json = ">= 3.0.0 and < 4.0.0"
-glance = ">= 7.0.1 and < 8.0.0"
-glexer = ">= 2.0.0 and < 3.0.0"
+gleam_json = ">= 3.0.2 and < 4.0.0"
+glance = ">= 7.0.0 and < 8.0.0"
+glexer = ">= 2.4.0 and < 3.0.0"
 dream_errors = ">= 2.0.0 and < 3.0.0"
 simplifile = ">= 2.7.0 and < 3.0.0"
-tom = ">= 2.1.0 and < 3.0.0"
+tom = ">= 2.0.2 and < 3.0.0"
 
 [dev-dependencies]
 dream_snippets = ">= 1.0.0 and < 2.0.0"
 dream_test = ">= 3.1.0 and < 4.0.0"
-gleam_regexp = ">= 1.1.0 and < 2.0.0"
+gleam_regexp = ">= 1.0.0 and < 2.0.0"
 
 [documentation]
 pages = [
