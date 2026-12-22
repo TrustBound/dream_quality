@@ -14,14 +14,22 @@ import gleam/dynamic/decode.{
   type Decoder, dict as dict_of, field, int, optional_field, string, success,
 }
 import gleam/int.{to_string}
-import gleam/json.{type Json, object, parse}
+import gleam/json.{type DecodeError, type Json, object, parse}
 import gleam/list.{
   filter, find, flat_map, flatten, index_map, map, reverse, sort, take,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order}
-import gleam/result.{replace_error, try} as _
+import gleam/result.{map_error, try} as _
 import gleam/string.{compare, join, slice, split, trim}
+
+/// The source line and the original reason a history entry could not be read.
+pub type HistoryError {
+  /// A JSON field or the JSON document could not be decoded.
+  InvalidHistoryLine(line: Int, cause: DecodeError)
+  /// The history was written in another report format.
+  UnsupportedHistoryVersion(line: Int, version: Int)
+}
 
 /// One line of `history.jsonl`.
 pub type HistoryLine {
@@ -41,10 +49,23 @@ pub type HistoryRule {
 /// The version of the lines that this tool writes.
 pub const report_version = 1
 
+/// Render a failed history read for the numbers command.
+pub fn format_history_error(error: HistoryError) -> String {
+  case error {
+    InvalidHistoryLine(line:, ..) -> create_shape_message(line)
+    UnsupportedHistoryVersion(line:, version:) ->
+      "line "
+      <> to_string(line)
+      <> " of history.jsonl is report "
+      <> to_string(version)
+      <> ", and this tool reads only report 1"
+  }
+}
+
 /// The lines of the text of `history.jsonl`. An empty line is left out.
 ///
 /// Returns why a line cannot be read, with its number.
-pub fn parse_history(text: String) -> Result(List(HistoryLine), String) {
+pub fn parse_history(text: String) -> Result(List(HistoryLine), HistoryError) {
   split(text, "\n")
   |> index_map(create_numbered_line)
   |> filter(has_text)
@@ -116,7 +137,7 @@ fn has_text(line: #(Int, String)) -> Bool {
 fn parse_history_lines(
   lines: List(#(Int, String)),
   read: List(HistoryLine),
-) -> Result(List(HistoryLine), String) {
+) -> Result(List(HistoryLine), HistoryError) {
   case lines {
     [] -> Ok(reverse(read))
     [line, ..rest] -> {
@@ -126,27 +147,22 @@ fn parse_history_lines(
   }
 }
 
-fn parse_history_line(line: #(Int, String)) -> Result(HistoryLine, String) {
+fn parse_history_line(
+  line: #(Int, String),
+) -> Result(HistoryLine, HistoryError) {
   use version <- try(
     parse(line.1, field("report", int, success))
-    |> replace_error(create_shape_message(line.0)),
+    |> map_error(InvalidHistoryLine(line.0, _)),
   )
   case version {
     1 -> parse_known_line(line)
-    _ ->
-      Error(
-        "line "
-        <> to_string(line.0)
-        <> " of history.jsonl is report "
-        <> to_string(version)
-        <> ", and this tool reads only report 1",
-      )
+    _ -> Error(UnsupportedHistoryVersion(line.0, version))
   }
 }
 
-fn parse_known_line(line: #(Int, String)) -> Result(HistoryLine, String) {
+fn parse_known_line(line: #(Int, String)) -> Result(HistoryLine, HistoryError) {
   parse(line.1, line_decoder())
-  |> replace_error(create_shape_message(line.0))
+  |> map_error(InvalidHistoryLine(line.0, _))
 }
 
 fn create_shape_message(number: Int) -> String {
