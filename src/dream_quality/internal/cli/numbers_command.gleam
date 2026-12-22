@@ -9,8 +9,8 @@ import dream_quality/internal/baseline/branch.{
   find_repository, no_git_flags, run_in_repository,
 }
 import dream_quality/internal/report/history.{
-  type HistoryLine, HistoryLine, create_measured_line, format_line, format_page,
-  parse_history,
+  type HistoryLine, HistoryLine, create_measured_line, format_history_error,
+  format_line, format_page, parse_history,
 }
 import dream_quality/internal/report/numbers.{get_counted_numbers}
 import dream_quality/result.{type Diagnostic, type RunResult, get_diagnostics}
@@ -65,7 +65,11 @@ fn save_numbers(
   use commit <- try(load_commit(standards.get_root(standards)))
   let file = request.folder <> "/history.jsonl"
   use text <- try(load_history_text(file))
-  use lines <- try(parse_history(text) |> map_error(add_file(_, file)))
+  use lines <- try(
+    parse_history(text)
+    |> map_error(format_history_error)
+    |> map_error(add_file(_, file)),
+  )
   case any(lines, is_commit(_, commit.name)) {
     True ->
       Ok(
