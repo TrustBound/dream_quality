@@ -8,13 +8,205 @@ import dream_quality/rules/imports.{
   no_git_dependencies, no_path_dependencies,
 }
 import dream_quality/sample.{create_expected_problem, create_sample, run_rule}
-import dream_test/matchers.{or_fail_with, should}
+import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, it}
+import fixtures/commands.{DependencyStandards, run_in_vm}
+import fixtures/git_branches.{read_commit, run_git, start_branch}
+import fixtures/init_folders.{save_nested}
+import fixtures/projects.{create_pin_project}
+import gleam/string.{contains, drop_end, repeat}
 import matchers/have_problems.{have_problems}
 
 pub fn tests() -> TestSuite {
   describe("the rules of the dependencies", [
+    it("accepts both dependency tables on a checked out release", fn() {
+      // Arrange
+      let root = create_pin_project("pin-release")
+      start_branch(root, "release/3.0.0")
+
+      // Act
+      let run = run_in_vm(arguments: [], standards: DependencyStandards(root))
+
+      // Assert
+      run.exit_code |> should |> be_equal(0) |> or_fail_with(run.output)
+    }),
+    it("checks the target of a feature PR into a release branch", fn() {
+      // Arrange
+      let root = create_pin_project("pin-feature")
+      run_git(root, ["update-ref", "refs/remotes/origin/release/3.0.0", "HEAD"])
+      let flags = [
+        "check",
+        "--branch=feature/driver",
+        "--base=origin/release/3.0.0",
+        "--pull-request=" <> root <> "/pr.json",
+      ]
+
+      // Act
+      let run =
+        run_in_vm(arguments: flags, standards: DependencyStandards(root))
+
+      // Assert
+      run.exit_code |> should |> be_equal(0) |> or_fail_with(run.output)
+    }),
+    it("rejects a release head when the PR base is only a commit", fn() {
+      // Arrange
+      let root = create_pin_project("pin-unknown")
+      let flags = [
+        "check",
+        "--branch=release/3.0.0",
+        "--base=" <> read_commit(root, "HEAD"),
+        "--pull-request=" <> root <> "/pr.json",
+      ]
+
+      // Act
+      let run =
+        run_in_vm(arguments: flags, standards: DependencyStandards(root))
+
+      // Assert
+      #(run.exit_code, contains(run.output, "Imports.NoGitDependency"))
+      |> should
+      |> be_equal(#(1, True))
+      |> or_fail_with(run.output)
+    }),
+    it("keeps a feature checkout strict even with a release base", fn() {
+      // Arrange
+      let root = create_pin_project("pin-feature-base")
+      start_branch(root, "release/1.0.0")
+      start_branch(root, "feature/release/1.0.0")
+
+      // Act
+      let run =
+        run_in_vm(
+          arguments: ["--base=release/1.0.0"],
+          standards: DependencyStandards(root),
+        )
+
+      // Assert
+      #(run.exit_code, contains(run.output, "Imports.NoGitDependency"))
+      |> should
+      |> be_equal(#(1, True))
+      |> or_fail_with(run.output)
+    }),
+    it("requires Hex for a detached checkout without an explicit branch", fn() {
+      // Arrange
+      let root = create_pin_project("pin-detached")
+      run_git(root, ["checkout", "--detach", "--quiet"])
+
+      // Act
+      let run = run_in_vm(arguments: [], standards: DependencyStandards(root))
+
+      // Assert
+      #(run.exit_code, contains(run.output, "Imports.NoGitDependency"))
+      |> should
+      |> be_equal(#(1, True))
+      |> or_fail_with(run.output)
+    }),
+    it("rejects both pins on main", fn() {
+      // Arrange
+      let root = create_pin_project("pin-main")
+
+      // Act
+      let run = run_in_vm(arguments: [], standards: DependencyStandards(root))
+
+      // Assert
+      #(
+        run.exit_code,
+        contains(run.output, "driver in [dependencies] has a Git address"),
+        contains(run.output, "checker in [dev-dependencies] has a Git address"),
+      )
+      |> should
+      |> be_equal(#(1, True, True))
+      |> or_fail_with(run.output)
+    }),
+    it("does not let a release head authorize its own PR into main", fn() {
+      // Arrange
+      let root = create_pin_project("pin-promote")
+      let flags = [
+        "check",
+        "--branch=release/3.0.0",
+        "--base=main",
+        "--pull-request=" <> root <> "/pr.json",
+      ]
+
+      // Act
+      let run =
+        run_in_vm(arguments: flags, standards: DependencyStandards(root))
+
+      // Assert
+      #(run.exit_code, contains(run.output, "Imports.NoGitDependency"))
+      |> should
+      |> be_equal(#(1, True))
+      |> or_fail_with(run.output)
+    }),
+    it(
+      "rejects movable, missing and malformed pins alongside a valid one",
+      fn() {
+        // Arrange
+        let root = create_pin_project("pin-bad")
+        let sha = read_commit(root, "HEAD")
+        let bad =
+          "[dependencies]\n"
+          <> "missing = { git = \"repo\" }\n"
+          <> "short = { git = \"repo\", ref = \""
+          <> drop_end(sha, 1)
+          <> "\" }\n"
+          <> "moving = { git = \"repo\", ref = \"main\" }\n"
+          <> "tag = { git = \"repo\", ref = \"3.0.0\" }\n"
+          <> "zero = { git = \"repo\", ref = \""
+          <> repeat("0", 40)
+          <> "\" }\n"
+          <> "invalid = { git = \"repo\", ref = \""
+          <> repeat("g", 40)
+          <> "\" }\n"
+          <> "badtype = { git = \"repo\", ref = 1 }\n"
+          <> "empty = { git = \"\", ref = \""
+          <> sha
+          <> "\" }\n"
+          <> "good = { git = \"repo\", ref = \""
+          <> sha
+          <> "\" }\n"
+          <> "[dev-dependencies]\nlocal = { path = \"../local\" }\n"
+          <> "dev = { git = \"repo\", ref = \"HEAD\" }\n"
+        save_nested(root <> "/gleam.toml", bad)
+
+        // Act
+        let run =
+          run_in_vm(
+            arguments: ["--branch=release/3.0.0"],
+            standards: DependencyStandards(root),
+          )
+
+        // Assert
+        #(
+          run.exit_code,
+          contains(run.output, "Imports.NoGitDependency, 9 errors"),
+          contains(run.output, "dev in [dev-dependencies] needs a Git address"),
+          contains(run.output, "Imports.NoPathDependency"),
+        )
+        |> should
+        |> be_equal(#(1, True, True, True))
+        |> or_fail_with(run.output)
+      },
+    ),
+    it("reports a broken dependency table on release branches", fn() {
+      // Arrange
+      let root = create_pin_project("pin-parse")
+      save_nested(root <> "/gleam.toml", "dependencies = 1\n")
+
+      // Act
+      let run =
+        run_in_vm(
+          arguments: ["--branch=release/2.0.0"],
+          standards: DependencyStandards(root),
+        )
+
+      // Assert
+      #(run.exit_code, contains(run.output, "Imports.NoGitDependency"))
+      |> should
+      |> be_equal(#(1, True))
+      |> or_fail_with(run.output)
+    }),
     it("reports a dependency with a path", fn() {
       // Arrange
       let sample =

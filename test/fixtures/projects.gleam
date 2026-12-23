@@ -52,7 +52,7 @@ import fixtures/comment_hooks.{
   type Hook, Direct, LoggedPs, OtherPs, ThroughShells,
   run_steps as run_comment_steps,
 }
-import fixtures/git_branches.{commit_all, run_git}
+import fixtures/git_branches.{commit_all, read_commit, run_git}
 import fixtures/init_folders.{create_manifest, save_nested}
 import fixtures/packages.{
   create_directory_if_missing, create_empty_directory, fixture_root,
@@ -353,6 +353,28 @@ pub fn create_package_with(
   create_new_directory(root)
   save_file(root <> "/gleam.toml", "name = \"" <> name <> "\"\n")
   save_files(root, files)
+  root
+}
+
+/// A package with a pin from its own repository in both dependency tables.
+pub fn create_pin_project(name: String) -> String {
+  let root =
+    create_package_with(name, [
+      #("src/shop.gleam", "pub fn price() { 1 }\n"),
+      #("pr.json", "{\"title\":\"driver\",\"body\":\"test\"}"),
+    ])
+  start_repository(root)
+  let pin =
+    " = { git = \"https://example.org/pkg.git\", ref = \""
+    <> read_commit(root, "HEAD")
+    <> "\" }\n"
+  save_nested(
+    root <> "/gleam.toml",
+    "name = \"shop\"\n[dependencies]\ndriver"
+      <> pin
+      <> "[dev-dependencies]\nchecker"
+      <> pin,
+  )
   root
 }
 

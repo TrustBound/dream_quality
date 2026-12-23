@@ -17,11 +17,12 @@ import dream_quality.{
   type RepositoryFiles, type Rule, type RulePackage, type RuleProblem,
   type RuleRun, type SourceMessage, type ValidRules, AllFiles, CheckedFile,
   CheckedText, Commit, Edit, Exception, FileOutcome, Fix, LintReport, ListedFile,
-  Problem, ProblemFix, UncheckedFile, get_exclude, get_ignore_paths, get_include,
-  get_input, get_message_kinds, get_package_rules, get_severity, get_text_paths,
-  get_tracked_files, get_valid_rules, is_repository_check, is_text_check,
-  is_types_check, run_rules_on_messages, run_rules_on_package,
-  run_rules_on_repository, run_typed_rules_on_package, set_rules_off,
+  Problem, ProblemFix, UncheckedFile, apply_release_checks, get_exclude,
+  get_ignore_paths, get_include, get_input, get_message_kinds, get_package_rules,
+  get_severity, get_text_paths, get_tracked_files, get_valid_rules,
+  has_release_checks, is_repository_check, is_text_check, is_types_check,
+  run_rules_on_messages, run_rules_on_package, run_rules_on_repository,
+  run_typed_rules_on_package, set_rules_off,
 }
 import dream_quality/internal/baseline/baseline_update.{
   type BaselineMode, type BaselineOutcome, CheckBranch, CheckOnBaseBranch,
@@ -32,8 +33,8 @@ import dream_quality/internal/baseline/branch.{
   type BranchError, type BranchStart, type GitFlags, type Repository,
   ChangedRules, GitFlags, GitNotStarted, NoRepository, OnBaseBranch, SameRules,
   StartRulesUnreadable, StartedAt, compare_rules, copy_commit, delete_copy,
-  find_branch_start, find_repository, format_branch_error, load_repository,
-  no_git_flags,
+  find_branch_start, find_repository, format_branch_error, load_current_branch,
+  load_repository, no_git_flags,
 }
 import dream_quality/internal/baseline/moves.{
   type OldFiles, CopiedCommit, LastCommit, NoOldFiles,
@@ -1285,6 +1286,46 @@ fn run_discovered(
   create_prepared_run(found, request:, standards:, rules:, paths:)
 }
 
+/// A PR goes by its destination, never by the branch the author named.
+/// A base SHA alone does not identify a release branch. In a checkout,
+/// use the same branch as Git.BranchPrefix. An unknown target stays strict.
+fn is_release_target(run: PackageRun) -> Bool {
+  case run.request.messages.pull_request {
+    Some(_) -> is_release_base(standards.get_base_branch(run.standards))
+    None -> is_release_checkout(run.root, run.request.git)
+  }
+}
+
+fn set_target_checks(run: PackageRun) -> PackageRun {
+  case is_release_run(run) {
+    True -> PackageRun(..run, rules: apply_release_checks(run.rules))
+    False -> run
+  }
+}
+
+fn is_release_run(run: PackageRun) -> Bool {
+  has_release_checks(run.rules) && is_release_target(run)
+}
+
+fn is_release_base(base: String) -> Bool {
+  case base {
+    "origin/" <> branch -> is_release_branch(branch)
+    branch -> is_release_branch(branch)
+  }
+}
+
+fn is_release_checkout(folder: String, git: GitFlags) -> Bool {
+  let who = "the dependency check"
+  find_repository(folder, given: git, who:)
+  |> try(load_current_branch(_, who))
+  |> unwrap("")
+  |> is_release_branch
+}
+
+fn is_release_branch(branch: String) -> Bool {
+  starts_with(branch, "release/") && branch != "release/"
+}
+
 /// The run of the package that discovery found, or the stop of the run.
 fn create_prepared_run(
   found: Result(String, Diagnostic),
@@ -1297,11 +1338,13 @@ fn create_prepared_run(
     Error(diagnostic), _ -> Error(stop_run(request, standards, [diagnostic]))
     Ok(root), False ->
       Ok(Prepared(
-        run: PackageRun(root:, standards:, rules:, request:),
+        run: set_target_checks(PackageRun(root:, standards:, rules:, request:)),
         targets: paths,
       ))
     Ok(root), True ->
-      find_changed_targets(PackageRun(root:, standards:, rules:, request:))
+      find_changed_targets(
+        set_target_checks(PackageRun(root:, standards:, rules:, request:)),
+      )
   }
 }
 
