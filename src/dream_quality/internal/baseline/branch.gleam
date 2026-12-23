@@ -327,6 +327,19 @@ pub fn load_package_file_presence(
   load_file_presence(join_root(root, path))
 }
 
+/// The branch supplied for this run, or the branch of the checkout.
+pub fn load_current_branch(
+  repository: Repository,
+  who: String,
+) -> Result(String, BranchError) {
+  case repository.branch {
+    Some(name) -> Ok(name)
+    None ->
+      run_in_repository(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
+      |> map_error(OperationFailed(CurrentBranch(who), _))
+  }
+}
+
 fn run_git_command(
   repository: Repository,
   arguments: List(String),
@@ -809,18 +822,6 @@ fn find_named_start(
   case current == base_branch {
     True -> Ok(OnBaseBranch)
     False -> find_start(repository, base_branch:, who:)
-  }
-}
-
-fn load_current_branch(
-  repository: Repository,
-  who: String,
-) -> Result(String, BranchError) {
-  case repository.branch {
-    Some(name) -> Ok(name)
-    None ->
-      run_in_repository(repository, ["rev-parse", "--abbrev-ref", "HEAD"])
-      |> map_error(OperationFailed(CurrentBranch(who), _))
   }
 }
 

@@ -517,7 +517,11 @@ The rule reads the `gleam.toml` at the root of the package: the tables `[depende
 - **Leave it off when** the package is an application that uses a package from a Git repository on purpose.
 - **Add it:** `no_git_dependencies()`, from `dream_quality/rules/imports`
 
-The rule reads the same tables as `Imports.NoPathDependency`, and reports a dependency with a `git` key. The example of `Imports.NoPathDependency` shows its report. A dependency with a `path` is not a Git dependency, so each rule reports one thing.
+The rule reads the same tables as `Imports.NoPathDependency`. On `main`, feature branches and unknown targets, every dependency with a `git` key fails. On a `release/` branch, a Git dependency needs a nonempty address and a `ref` with a full Git commit ID. A branch, tag or abbreviated ID can move or become ambiguous. The check reads the declaration without fetching the repository. Verify that the lock and the downloaded checkout match the declared commit.
+
+For a pull request, pass `--pull-request` with the metadata file and `--base` with the destination branch, such as `origin/release/3.0.0`. A commit ID alone cannot establish a release target. The head name in `--branch` never authorizes a pin for a pull request into `main`. For a direct run the checked out branch applies, or `--branch` for a detached checkout. Replace pins with Hex versions before merging into `main`, including development dependencies.
+
+The example of `Imports.NoPathDependency` shows its report. A dependency with a `path` is not a Git dependency, so each rule reports one thing.
 
 ## Imports.AllowedDependencies
 

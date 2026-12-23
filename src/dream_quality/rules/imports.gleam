@@ -7,7 +7,7 @@ import dream_quality.{
   type Finding, type Rule, type Settings, type TextFile, type Texts,
   type TextsSetting, OnTexts, create_rule, create_text_finding,
   create_texts_setting, get_text, get_text_files, get_text_path, get_texts,
-  set_ordered, set_texts,
+  set_ordered, set_release_check, set_texts,
 }
 import dream_quality/internal/syntax/toml_strings.{
   format_parse_error, get_string_lines,
@@ -18,17 +18,17 @@ import dream_quality/internal/system/failure.{
 import gleam/dict.{type Dict, keys}
 import gleam/int.{to_string}
 import gleam/list.{
-  any, append, contains, filter, filter_map, find, flat_map, flatten, index_map,
-  map_fold, sort, try_map,
+  all, any, append, contains, filter, filter_map, find, flat_map, flatten,
+  index_map, length, map_fold, sort, try_map,
 }
 import gleam/option.{type Option, None, Some}
 import gleam/pair.{new, second}
 import gleam/result.{is_ok, map_error, or, try, unwrap}
 import gleam/string.{
   compare, drop_end, drop_start, ends_with, join, split, split_once, starts_with,
-  trim,
+  to_graphemes, trim,
 }
-import tom.{type Toml, get, parse}
+import tom.{type Toml, get, get_string, parse}
 
 /// What the rules read in `gleam.toml`: the name of the package, the
 /// names of its dependencies, and the names of its development
@@ -196,7 +196,10 @@ pub fn no_path_dependencies() -> Rule {
 
 /// Makes the rule `Imports.NoGitDependency`: a dependency in `gleam.toml`
 /// has a `git` address. It reads the same tables as
-/// `Imports.NoPathDependency`.
+/// `Imports.NoPathDependency`. On a `release/` branch, or a pull request
+/// into one, a Git dependency may name a complete commit ID in `ref`.
+/// Pass the target branch to `--base` together with `--pull-request`.
+/// A tag, abbreviated ID or branch name does not pin a commit.
 ///
 /// Returns the rule. It has no setting.
 ///
@@ -222,9 +225,10 @@ pub fn no_path_dependencies() -> Rule {
 pub fn no_git_dependencies() -> Rule {
   create_rule(
     name: "Imports.NoGitDependency",
-    description: "A package on Hex has no dependency with a Git address.",
+    description: "Only a release branch can use a Git dependency, pinned to a full commit ID.",
     check: OnTexts(paths: ["gleam.toml"], find: find_git_problems),
   )
+  |> set_release_check(OnTexts(paths: ["gleam.toml"], find: find_pin_problems))
 }
 
 /// Makes the rule `Imports.AllowedDependencies`: a dependency in
@@ -285,6 +289,58 @@ fn find_path_problems(texts: Texts, _settings: Settings) -> List(Finding) {
 
 fn find_git_problems(texts: Texts, _settings: Settings) -> List(Finding) {
   flat_map(get_text_files(texts), find_source_problems(_, key: "git"))
+}
+
+fn find_pin_problems(texts: Texts, _settings: Settings) -> List(Finding) {
+  flat_map(get_text_files(texts), find_unpinned_dependencies)
+}
+
+fn find_unpinned_dependencies(file: TextFile) -> List(Finding) {
+  case get_file_dependencies(file) {
+    Error(finding) -> [finding]
+    Ok(#(toml, dependencies)) ->
+      dependencies
+      |> filter(has_source_key(_, toml:, key: "git"))
+      |> filter(is_unpinned(_, toml))
+      |> list.map(create_pin_finding(file, _))
+  }
+}
+
+fn is_unpinned(dependency: Dependency, toml: Dict(String, Toml)) -> Bool {
+  let path = [dependency.table, dependency.name]
+  let address = get_string(toml, append(path, ["git"])) |> unwrap("")
+  let ref = get_string(toml, append(path, ["ref"])) |> unwrap("")
+  trim(address) == "" || !is_commit_id(ref)
+}
+
+/// Git writes SHA-1 and SHA-256 object IDs in hexadecimal. The all-zero
+/// value denotes a missing object, never a commit.
+fn is_commit_id(ref: String) -> Bool {
+  let digits = to_graphemes(ref)
+  contains([40, 64], length(digits)) && is_object_name(digits)
+}
+
+fn is_object_name(digits: List(String)) -> Bool {
+  all(digits, is_hex_digit) && any(digits, is_nonzero_digit)
+}
+
+fn is_hex_digit(digit: String) -> Bool {
+  string.contains("0123456789abcdefABCDEF", digit)
+}
+
+fn is_nonzero_digit(digit: String) -> Bool {
+  digit != "0"
+}
+
+fn create_pin_finding(file: TextFile, dependency: Dependency) -> Finding {
+  create_text_finding(
+    file,
+    line: get_dependency_line(file, dependency),
+    message: dependency.name
+      <> " in ["
+      <> dependency.table
+      <> "] needs a Git address and a full commit ID in ref on a release branch, or a version from Hex",
+  )
 }
 
 /// The dependencies of the file whose value has the key, such as `path`.

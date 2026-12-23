@@ -23,7 +23,10 @@ import dream_quality/rules/git.{
   create_template, create_title_form, empty_commit_section, forbidden_files,
   forbidden_files_ignored, pull_request_labels, text_before_sections,
 }
-import dream_quality/rules/imports.{allowed_dependencies, dependency_levels}
+import dream_quality/rules/imports.{
+  allowed_dependencies, dependency_levels, no_git_dependencies,
+  no_path_dependencies,
+}
 import dream_quality/rules/modules.{
   type FilePart, no_needless_qualification, part_order,
 }
@@ -211,6 +214,8 @@ pub type TestStandards {
   /// The standards of `BaselineStandards`, with the one rule of messages
   /// `Git.BranchPrefix`, which reads only the name of the branch.
   BranchNameStandards(root: String)
+  /// Check both dependency sources without any baseline.
+  DependencyStandards(root: String)
   /// The standards of `BaselineStandards`, with the item of the checklist
   /// `Docs.CommentsAreTrue` for `src`, in the pull request, and
   /// `STANDARDS.md`.
@@ -631,6 +636,11 @@ fn create_test_standards(standards: TestStandards) -> Standards {
       |> add_rule(every_kind())
     TitleStandards(root:) ->
       get_baseline_standards(root) |> add_rule(title_form())
+    DependencyStandards(root:) ->
+      create_standards()
+      |> add_rule(no_git_dependencies())
+      |> add_rule(no_path_dependencies())
+      |> set_root(root)
     BranchNameStandards(root:) ->
       get_baseline_standards(root) |> add_rule(branch_name())
     ChecklistStandards(root:) -> get_checklist_standards(root)

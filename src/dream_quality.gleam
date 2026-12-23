@@ -36,7 +36,7 @@ import gleam/list.{
   any, append, drop, filter, filter_map, find_map, flat_map, flatten, fold,
   group, index_map, partition, reverse, sort, take, try_map, unique,
 }
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, None, Some, is_some}
 import gleam/result.{map_error, replace_error, try, unwrap}
 import gleam/string.{
   compare, drop_end, ends_with, join, split, split_once, starts_with,
@@ -156,6 +156,7 @@ pub opaque type Rule {
     exclude: List(String),
     settings: Settings,
     check: Check,
+    release_check: Option(Check),
     exceptions_allowed: Bool,
     guidance: Option(String),
     part_guidances: List(#(String, String)),
@@ -1539,11 +1540,31 @@ pub fn create_rule(
     exclude: [],
     settings: Settings([]),
     check: check,
+    release_check: None,
     exceptions_allowed: True,
     guidance: None,
     part_guidances: [],
     parts: None,
   )
+}
+
+/// Keep the ordinary check for samples and runs without a known target.
+/// The release check reads the same input as the ordinary check.
+@internal
+pub fn set_release_check(rule: Rule, check: Check) -> Rule {
+  Rule(..rule, release_check: Some(check))
+}
+
+/// Only look up the branch if a rule needs it.
+@internal
+pub fn has_release_checks(rules: ValidRules) -> Bool {
+  any(rules.rules, has_release_check)
+}
+
+/// Resolve once for the whole run, including proof copies outside Git.
+@internal
+pub fn apply_release_checks(rules: ValidRules) -> ValidRules {
+  ValidRules(list.map(rules.rules, apply_release_check))
 }
 
 /// Makes a rule package from its name and its rules.
@@ -8932,4 +8953,12 @@ fn is_one_choice(value: List(String), allowed: List(String)) -> Bool {
     [text] -> list.contains(allowed, text)
     [] | [_, _, ..] -> False
   }
+}
+
+fn has_release_check(rule: Rule) -> Bool {
+  is_some(rule.release_check)
+}
+
+fn apply_release_check(rule: Rule) -> Rule {
+  Rule(..rule, check: option.unwrap(rule.release_check, rule.check))
 }
